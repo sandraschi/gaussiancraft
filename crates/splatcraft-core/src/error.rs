@@ -21,6 +21,8 @@ pub enum Error {
     Api(String),
     /// Cumulative spend cap would be exceeded.
     CapExceeded(String),
+    /// A helper program is missing; it could be downloaded, but only with a yes.
+    NeedsDownload(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -38,6 +40,7 @@ impl Error {
             Error::Network(_) => "network",
             Error::Api(_) => "api",
             Error::CapExceeded(_) => "cap_exceeded",
+            Error::NeedsDownload(_) => "needs_download",
         }
     }
 }
@@ -54,7 +57,8 @@ impl fmt::Display for Error {
             | Error::Auth(m)
             | Error::Network(m)
             | Error::Api(m)
-            | Error::CapExceeded(m) => f.write_str(m),
+            | Error::CapExceeded(m)
+            | Error::NeedsDownload(m) => f.write_str(m),
         }
     }
 }

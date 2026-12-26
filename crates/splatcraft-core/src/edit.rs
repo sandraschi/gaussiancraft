@@ -46,6 +46,51 @@ fn vec3(step: &Value, key: &str) -> Result<Option<[f32; 3]>> {
     }
 }
 
+/// A misspelt key must not be ignored: the edit would run without it.
+fn only_keys(what: &str, v: &Value, known: &[&str]) -> Result<()> {
+    let map = v
+        .as_object()
+        .ok_or_else(|| Error::Invalid(format!("{what} must be an object")))?;
+    match map.keys().find(|k| !known.contains(&k.as_str())) {
+        Some(k) => Err(Error::Invalid(format!(
+            "{what} does not know '{k}' (known: {})",
+            known.join(", ")
+        ))),
+        None => Ok(()),
+    }
+}
+
+fn flag(v: &Value, key: &str, default: bool) -> Result<bool> {
+    match v.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(b) => b
+            .as_bool()
+            .ok_or_else(|| Error::Invalid(format!("'{key}' must be true or false"))),
+    }
+}
+
+fn non_finite(s: &Splats) -> usize {
+    (0..s.len()).filter(|&i| !s.is_finite_at(i)).count()
+}
+
+/// Refuse a result with splats that are not finite, unless the input had them
+/// already; those are reported.
+fn check_finite(s: &Splats, before: usize) -> Result<Vec<String>> {
+    let now = non_finite(s);
+    if now > before {
+        return Err(Error::Invalid(format!(
+            "the result would hold {now} splats with values that are not finite (numbers too large); nothing was written"
+        )));
+    }
+    Ok(if now > 0 {
+        vec![format!(
+            "{now} splats have values that are not finite, as in the input; a prune step removes them"
+        )]
+    } else {
+        Vec::new()
+    })
+}
+
 fn check_output(output: &Path, overwrite: bool) -> Result<()> {
     format_of(output)?;
     if output.exists() && !overwrite {
@@ -64,28 +109,33 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
         .ok_or_else(|| Error::Invalid("each step needs a string 'op'".into()))?;
     match op {
         "crop" => {
+            only_keys("crop", step, &["op", "min", "max", "invert"])?;
             let min =
                 vec3(step, "min")?.ok_or_else(|| Error::Invalid("crop needs 'min'".into()))?;
             let max =
                 vec3(step, "max")?.ok_or_else(|| Error::Invalid("crop needs 'max'".into()))?;
-            let invert = step.get("invert").and_then(Value::as_bool).unwrap_or(false);
+            let invert = flag(step, "invert", false)?;
             Ok(crop_aabb(s, min, max, invert)?)
         }
         "prune" => {
+            only_keys(
+                "prune",
+                step,
+                &["op", "min_opacity", "max_scale", "drop_non_finite"],
+            )?;
             let p = Prune {
                 min_opacity: num(step, "min_opacity")?,
                 max_scale: num(step, "max_scale")?,
-                drop_non_finite: step
-                    .get("drop_non_finite")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true),
+                drop_non_finite: flag(step, "drop_non_finite", true)?,
             };
             Ok(prune(s, &p)?)
         }
         "transform" => {
+            only_keys("transform", step, &["op", "translate", "scale", "rotate"])?;
             let rotate = match step.get("rotate") {
                 None | Some(Value::Null) => None,
                 Some(r) => {
+                    only_keys("rotate", r, &["axis", "degrees"])?;
                     let axis = vec3(r, "axis")?
                         .ok_or_else(|| Error::Invalid("rotate needs 'axis'".into()))?;
                     let deg = num(r, "degrees")?
@@ -101,6 +151,7 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
             Ok(transform(s, &t)?)
         }
         "reduce_sh" => {
+            only_keys("reduce_sh", step, &["op", "degree"])?;
             let d = step
                 .get("degree")
                 .and_then(Value::as_u64)
@@ -132,6 +183,7 @@ pub fn edit(args: &Value) -> Result<Value> {
     check_output(&output, overwrite)?;
     let (loaded, _, _) = load(&input)?;
     let started = loaded.len();
+    let started_non_finite = non_finite(&loaded);
     let mut cur = loaded.to_coords(Coords::Rdf);
     let mut report = Vec::new();
     for (i, step) in steps.iter().enumerate() {
@@ -147,7 +199,15 @@ pub fn edit(args: &Value) -> Result<Value> {
             "before": before,
             "after": cur.len(),
         }));
+        if cur.is_empty() {
+            return Err(Error::Invalid(format!(
+                "no splats are left after step {i} ({}, {before} before it); nothing was written",
+                step["op"].as_str().unwrap_or("?")
+            )));
+        }
     }
+    let mut warnings = check_finite(&cur, started_non_finite)?;
+    warnings.extend(crate::ops::write_warnings(&cur, format_of(&output)?));
     let bytes = save(&output, &cur, format_of(&output)?)?;
     Ok(json!({
         "success": true,
@@ -159,6 +219,7 @@ pub fn edit(args: &Value) -> Result<Value> {
         "sh_degree": cur.sh_degree,
         "output_bytes": bytes,
         "steps": report,
+        "warnings": warnings,
     }))
 }
 
@@ -191,6 +252,13 @@ pub fn merge(args: &Value) -> Result<Value> {
     let degrees: Vec<u8> = parts.iter().map(|p| p.sh_degree).collect();
     let counts: Vec<usize> = parts.iter().map(Splats::len).collect();
     let merged = merge_sets(&parts)?;
+    if merged.is_empty() {
+        return Err(Error::Invalid(
+            "the inputs hold no splats; nothing was written".into(),
+        ));
+    }
+    let mut warnings = check_finite(&merged, non_finite(&merged))?;
+    warnings.extend(crate::ops::write_warnings(&merged, format_of(&output)?));
     let bytes = save(&output, &merged, format_of(&output)?)?;
     Ok(json!({
         "success": true,
@@ -201,6 +269,7 @@ pub fn merge(args: &Value) -> Result<Value> {
         "splats_out": merged.len(),
         "sh_degree": merged.sh_degree,
         "output_bytes": bytes,
+        "warnings": warnings,
     }))
 }
 
@@ -270,6 +339,67 @@ mod tests {
             let e = dispatch("edit", &json!({"input": a, "output": b, "steps": steps}));
             assert!(e.is_err());
         }
+    }
+
+    #[test]
+    fn misspelt_step_keys_are_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (p(&d, "a.ply"), p(&d, "b.ply"));
+        dispatch("synth", &json!({"path": a, "count": 50})).unwrap();
+        for (step, word) in [
+            (json!({"op": "prune", "min_opacty": 0.5}), "min_opacty"),
+            (
+                json!({"op": "crop", "min": [-3, -3, -3], "max": [3, 3, 3], "inverted": true}),
+                "inverted",
+            ),
+            (
+                json!({"op": "crop", "min": [-3, -3, -3], "max": [3, 3, 3], "invert": "yes"}),
+                "invert",
+            ),
+            (
+                json!({"op": "transform", "translation": [1, 0, 0]}),
+                "translation",
+            ),
+            (
+                json!({"op": "transform", "rotate": {"axis": [0, 1, 0], "degrees": 5, "deg": 9}}),
+                "deg",
+            ),
+            (json!({"op": "reduce_sh", "degree": 0, "sh": 1}), "sh"),
+        ] {
+            let e = dispatch("edit", &json!({"input": a, "output": b, "steps": [step]}))
+                .expect_err("a misspelt key was ignored");
+            assert!(e.to_string().contains(word), "{e}");
+            assert!(!std::path::Path::new(&b).exists());
+        }
+    }
+
+    #[test]
+    fn an_edit_that_removes_everything_writes_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (p(&d, "a.ply"), p(&d, "b.ply"));
+        dispatch("synth", &json!({"path": a, "count": 50})).unwrap();
+        let e = dispatch(
+            "edit",
+            &json!({"input": a, "output": b, "steps": [
+                {"op": "crop", "min": [90, 90, 90], "max": [91, 91, 91]}]}),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("no splats"), "{e}");
+        assert!(!std::path::Path::new(&b).exists());
+    }
+
+    #[test]
+    fn an_edit_that_makes_infinite_values_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (p(&d, "a.ply"), p(&d, "b.ply"));
+        dispatch("synth", &json!({"path": a, "count": 50})).unwrap();
+        let e = dispatch(
+            "edit",
+            &json!({"input": a, "output": b, "steps": [{"op": "transform", "scale": 3e38}]}),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("not finite"), "{e}");
+        assert!(!std::path::Path::new(&b).exists());
     }
 
     #[test]

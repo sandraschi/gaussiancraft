@@ -3,6 +3,7 @@
 //! * [`ply`]: binary little-endian 3DGS PLY, read and write.
 //! * [`spz`]: Niantic SPZ v2/v3 (gzip) and v4 (zstd) read; v3 write by default,
 //!   v4 write via `SpzVersion::V4`. SH degree 4 is rejected with a clear error.
+//! * [`splat`]: the header-less 32 byte `.splat` records of web viewers, read and write.
 //! * [`stats`]: honest summary numbers for a splat set.
 //! * [`synth`]: deterministic synthetic splats for tests and recipes.
 //!
@@ -17,6 +18,7 @@
 pub mod error;
 pub mod model;
 pub mod ply;
+pub mod splat;
 pub mod spz;
 pub mod stats;
 pub mod synth;

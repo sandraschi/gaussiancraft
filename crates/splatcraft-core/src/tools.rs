@@ -16,30 +16,31 @@ pub fn tools_list() -> Value {
     let mut list = json!([
         {
             "name": "splat_inspect",
-            "description": "Summarise a Gaussian splat file (.ply or .spz): count, bounding box, SH degree, opacity and scale stats, non-finite count.",
+            "description": "Summarise a Gaussian splat file (.ply, .spz or .splat): count, bounding box, SH degree, opacity and scale stats, non-finite count.",
             "inputSchema": {
                 "type": "object",
-                "properties": {"path": {"type": "string", "description": "Path to a .ply or .spz file"}},
+                "properties": {"path": {"type": "string", "description": "Path to a .ply, .spz or .splat file"}},
                 "required": ["path"]
             }
         },
         {
             "name": "splat_convert",
-            "description": "Convert between .ply and .spz (SPZ v3 output by default, v4 with spz_version 4; v2/v3/v4 input). SPZ is lossy. Refuses to overwrite unless overwrite=true.",
+            "description": "Convert between .ply, .spz and .splat (SPZ v3 output by default, v4 with spz_version 4; v2/v3/v4 input). SPZ and .splat are lossy; the reply lists warnings. .sog, .ksplat and .glb need the separate program splat-transform; if it is not installed the call fails with error_type needs_download, and only allow_download=true (ask the user first) downloads and runs the pinned npm package. Refuses to overwrite unless overwrite=true.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "input": {"type": "string"},
                     "output": {"type": "string"},
                     "overwrite": {"type": "boolean", "default": false},
-                    "spz_version": {"type": "integer", "enum": [3, 4], "default": 3}
+                    "spz_version": {"type": "integer", "enum": [3, 4], "default": 3},
+                    "allow_download": {"type": "boolean", "default": false, "description": "Download and run splat-transform from npm if it is not installed. Only with the user's yes."}
                 },
                 "required": ["input", "output"]
             }
         },
         {
             "name": "splat_edit",
-            "description": "Edit a splat file with an ordered pipeline of steps, written to a new file. Edits run in RDF (x right, y down, z front). Steps: {op:'crop',min:[x,y,z],max:[x,y,z],invert?}, {op:'prune',min_opacity?(0..1),max_scale?,drop_non_finite?}, {op:'transform',translate?:[x,y,z],scale?,rotate?:{axis:[x,y,z],degrees}}, {op:'reduce_sh',degree:0..3}. Rotation of splats with SH degree > 0 is refused (SH rotation not built); reduce_sh to 0 first.",
+            "description": "Edit a splat file with an ordered pipeline of steps, written to a new file. Edits run in RDF (x right, y down, z front). Steps: {op:'crop',min:[x,y,z],max:[x,y,z],invert?}, {op:'prune',min_opacity?(0..1),max_scale?,drop_non_finite?}, {op:'transform',translate?:[x,y,z],scale?,rotate?:{axis:[x,y,z],degrees}}, {op:'reduce_sh',degree:0..3}. Unknown keys are errors. An edit that leaves no splats, or makes values that are not finite, writes nothing. Rotation of splats with SH degree > 0 is refused (SH rotation not built); reduce_sh to 0 first.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -53,7 +54,7 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "splat_merge",
-            "description": "Merge 2 to 64 splat files (.ply or .spz, mixed allowed) into one. If SH degrees differ, all are reduced to the lowest. Output is in the format of the output extension.",
+            "description": "Merge 2 to 64 splat files (.ply, .spz or .splat, mixed allowed) into one. If SH degrees differ, all are reduced to the lowest. Output is in the format of the output extension.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -571,6 +572,12 @@ pub fn confirm_note(name: &str, args: &Value) -> Option<String> {
     if name == "splat_worlds" && set(args, "confirm_delete") {
         return Some("Deletes this World Labs world for good. It cannot be undone.".to_string());
     }
+    if name == "splat_convert" && set(args, "allow_download") {
+        return Some(
+            "May download the program splat-transform from npm and run it on this computer."
+                .to_string(),
+        );
+    }
     if name == "splat_settings" && args.get("marble_cap").is_some() {
         return Some("Changes the World Labs spending cap.".to_string());
     }
@@ -652,6 +659,8 @@ mod tests {
             let note = confirm_note(tool, &json!({"action": "generate", "confirm_spend": true}));
             assert!(note.unwrap().contains("REAL MONEY"), "{tool}");
         }
+        let note = confirm_note("splat_convert", &json!({"allow_download": true})).unwrap();
+        assert!(note.contains("download"));
         assert!(confirm_note("splat_render", &json!({"output": "a.png"})).is_none());
     }
 

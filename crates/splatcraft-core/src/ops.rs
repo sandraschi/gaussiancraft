@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use serde_json::{json, Value};
-use splat_formats::{ply, spz, stats, synth, Splats};
+use splat_formats::{ply, splat, spz, stats, synth, Splats};
 
 use crate::error::{Error, Result};
 use crate::paths::{resolve, str_arg};
@@ -12,6 +12,7 @@ use crate::paths::{resolve, str_arg};
 pub(crate) enum Format {
     Ply,
     Spz,
+    Splat,
 }
 
 impl Format {
@@ -19,6 +20,7 @@ impl Format {
         match self {
             Format::Ply => "ply",
             Format::Spz => "spz",
+            Format::Splat => "splat",
         }
     }
 }
@@ -32,11 +34,12 @@ pub(crate) fn format_of(path: &Path) -> Result<Format> {
     {
         Some("ply") => Ok(Format::Ply),
         Some("spz") => Ok(Format::Spz),
+        Some("splat") => Ok(Format::Splat),
         Some(other) => Err(Error::Unsupported(format!(
-            "file extension '.{other}' (supported: .ply, .spz)"
+            "file extension '.{other}' (supported: .ply, .spz, .splat)"
         ))),
         None => Err(Error::Unsupported(
-            "no file extension (supported: .ply, .spz)".into(),
+            "no file extension (supported: .ply, .spz, .splat)".into(),
         )),
     }
 }
@@ -48,6 +51,7 @@ pub(crate) fn load(path: &Path) -> Result<(Splats, Format, u64)> {
     let s = match fmt {
         Format::Ply => ply::read(&bytes)?,
         Format::Spz => spz::read(&bytes)?,
+        Format::Splat => splat::read(&bytes)?,
     };
     Ok((s, fmt, size))
 }
@@ -65,6 +69,7 @@ pub(crate) fn save_with_version(
     let bytes = match fmt {
         Format::Ply => ply::write(s)?,
         Format::Spz => spz::write_version(s, spz_version)?,
+        Format::Splat => splat::write(s)?,
     };
     if let Some(dir) = path.parent() {
         if !dir.as_os_str().is_empty() {
@@ -83,13 +88,24 @@ pub(crate) fn save_with_version(
     Ok(bytes.len() as u64)
 }
 
+/// What writing `s` in this format loses beyond the usual rounding.
+pub(crate) fn write_warnings(s: &Splats, fmt: Format) -> Vec<String> {
+    match fmt {
+        Format::Spz => spz::write_warnings(s),
+        Format::Splat if s.sh_degree > 0 => vec![
+            ".splat has no spherical harmonics: colour that changes with the viewing angle was left out".into(),
+        ],
+        _ => Vec::new(),
+    }
+}
+
 pub fn status() -> Value {
     json!({
         "success": true,
         "name": "splatcraft",
         "version": crate::VERSION,
         "ops": crate::OPS,
-        "formats": {"read": ["ply", "spz (v2, v3, v4)"], "write": ["ply", "spz (v3, v4)"]},
+        "formats": {"read": ["ply", "spz (v2, v3, v4)", "splat"], "write": ["ply", "spz (v3, v4)", "splat"]},
         "root": std::env::var("SPLATCRAFT_ROOT").ok(),
         "automation_roots": crate::paths::automation_roots()
             .map(|(read, write)| json!({"read": read, "write": write})),
@@ -131,11 +147,44 @@ fn ext_lower(path: &Path) -> Option<String> {
 }
 
 fn is_extended_splat_ext(ext: Option<&str>) -> bool {
-    matches!(ext, Some("sog" | "splat" | "ksplat" | "glb"))
+    matches!(ext, Some("sog" | "ksplat" | "glb"))
 }
 
-fn convert_via_splat_transform(input: &Path, output: &Path, overwrite: bool) -> Result<Value> {
+/// The one version that is ever downloaded, so a yes means this program and
+/// not whatever is newest that day.
+const SPLAT_TRANSFORM_PACKAGE: &str = "@playcanvas/splat-transform@3.13.1";
+
+/// The program for .sog, .ksplat and .glb: an installed splat-transform, or,
+/// only with `allow_download`, the pinned package through bunx.
+fn splat_transform_command(allow_download: bool) -> Result<(std::path::PathBuf, Vec<String>)> {
     use splat_train::locate::locate;
+    let tools = crate::train::tools_dir();
+    let d = tools.as_deref();
+    if let Some(st) = locate("SPLATCRAFT_SPLAT_TRANSFORM", &["splat-transform"], d) {
+        return Ok((st, Vec::new()));
+    }
+    let missing = "files in .sog, .ksplat and .glb need the separate program splat-transform \
+                   (PlayCanvas, MIT), which was not found";
+    match locate("SPLATCRAFT_BUNX", &["bunx"], d) {
+        Some(bunx) if allow_download => Ok((bunx, vec![SPLAT_TRANSFORM_PACKAGE.to_string()])),
+        Some(_) => Err(Error::NeedsDownload(format!(
+            "{missing}. Install it yourself, or allow splatcraft to download and run \
+             {SPLAT_TRANSFORM_PACKAGE} from npm with bunx (allow_download=true, \
+             --allow-download on the command line). Nothing was downloaded."
+        ))),
+        None => Err(Error::Unsupported(format!(
+            "{missing}. Install it and put it on PATH, or set SPLATCRAFT_SPLAT_TRANSFORM. \
+             .ply, .spz and .splat need no extra program."
+        ))),
+    }
+}
+
+fn convert_via_splat_transform(
+    input: &Path,
+    output: &Path,
+    overwrite: bool,
+    allow_download: bool,
+) -> Result<Value> {
     use std::process::Command;
 
     if !input.is_file() {
@@ -144,21 +193,7 @@ fn convert_via_splat_transform(input: &Path, output: &Path, overwrite: bool) -> 
             input.display()
         )));
     }
-    let tools = crate::train::tools_dir();
-    let d = tools.as_deref();
-    let (program, mut cmd_args): (std::path::PathBuf, Vec<String>) = if let Some(st) =
-        locate("SPLATCRAFT_SPLAT_TRANSFORM", &["splat-transform"], d)
-    {
-        (st, Vec::new())
-    } else if let Some(bunx) = locate("SPLATCRAFT_BUNX", &["bunx"], d) {
-        (bunx, vec!["@playcanvas/splat-transform".to_string()])
-    } else {
-        return Err(Error::Unsupported(
-                "extended formats (.sog, .splat, .ksplat, .glb) require \
-                 splat-transform or bunx on PATH (set SPLATCRAFT_SPLAT_TRANSFORM or SPLATCRAFT_BUNX)"
-                    .into(),
-            ));
-    };
+    let (program, mut cmd_args) = splat_transform_command(allow_download)?;
     if overwrite {
         cmd_args.push("-w".to_string());
     }
@@ -181,6 +216,12 @@ fn convert_via_splat_transform(input: &Path, output: &Path, overwrite: bool) -> 
     }
     let in_bytes = std::fs::metadata(input).map_or(0, |m| m.len());
     let out_bytes = std::fs::metadata(output).map_or(0, |m| m.len());
+    if out_bytes == 0 {
+        return Err(Error::Io(format!(
+            "splat-transform ended without an error but wrote no {}",
+            output.display()
+        )));
+    }
     Ok(json!({
         "success": true,
         "engine": "splat-transform",
@@ -210,10 +251,14 @@ pub fn convert(args: &Value) -> Result<Value> {
             output.display()
         )));
     }
+    let allow_download = args
+        .get("allow_download")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let in_ext = ext_lower(&input);
     let out_ext = ext_lower(&output);
     if is_extended_splat_ext(in_ext.as_deref()) || is_extended_splat_ext(out_ext.as_deref()) {
-        return convert_via_splat_transform(&input, &output, overwrite);
+        return convert_via_splat_transform(&input, &output, overwrite, allow_download);
     }
     let out_fmt = format_of(&output)?;
     let spz_version = match args.get("spz_version").and_then(Value::as_u64) {
@@ -226,6 +271,13 @@ pub fn convert(args: &Value) -> Result<Value> {
         }
     };
     let (s, in_fmt, in_bytes) = load(&input)?;
+    let mut warnings = write_warnings(&s, out_fmt);
+    let broken = stats::compute(&s).non_finite;
+    if broken > 0 {
+        warnings.push(format!(
+            "{broken} splats have values that are not finite, as in the input"
+        ));
+    }
     let out_bytes = save_with_version(&output, &s, out_fmt, spz_version)?;
     let mut notes = Vec::new();
     if out_fmt == Format::Spz {
@@ -245,6 +297,7 @@ pub fn convert(args: &Value) -> Result<Value> {
         "input_bytes": in_bytes,
         "output_bytes": out_bytes,
         "notes": notes,
+        "warnings": warnings,
     }))
 }
 
@@ -331,6 +384,58 @@ mod tests {
         .unwrap();
         let e = dispatch("convert", &json!({"input": a, "output": a})).unwrap_err();
         assert_eq!(e.error_type(), "invalid");
+    }
+
+    #[test]
+    fn splat_files_convert_without_another_program() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b, c) = (p(&d, "a.ply"), p(&d, "b.splat"), p(&d, "c.ply"));
+        dispatch("synth", &json!({"path": a, "count": 40, "sh_degree": 1})).unwrap();
+        let v = dispatch("convert", &json!({"input": a, "output": b})).unwrap();
+        assert_eq!(v["engine"], "native");
+        assert_eq!(v["output_bytes"], 40 * 32);
+        assert!(v["warnings"][0].as_str().unwrap().contains("harmonics"));
+        dispatch("convert", &json!({"input": b, "output": c})).unwrap();
+        let i = dispatch("inspect", &json!({"path": c})).unwrap();
+        assert_eq!(i["splats"]["count"], 40);
+    }
+
+    /// This test program stands in for bunx: it starts, and would end well.
+    #[test]
+    fn nothing_is_downloaded_without_a_yes() {
+        let _g = crate::ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (p(&d, "a.ply"), p(&d, "b.sog"));
+        dispatch("synth", &json!({"path": a, "count": 10})).unwrap();
+        std::env::set_var("SPLATCRAFT_SPLAT_TRANSFORM", d.path().join("missing"));
+        std::env::set_var("SPLATCRAFT_BUNX", std::env::current_exe().unwrap());
+        for args in [
+            json!({"input": a, "output": b}),
+            json!({"input": a, "output": b, "allow_download": "yes"}),
+        ] {
+            let e = dispatch("convert", &args).unwrap_err();
+            assert_eq!(e.error_type(), "needs_download", "{e}");
+        }
+        let (_, args) = splat_transform_command(true).unwrap();
+        let version = args[0].rsplit_once('@').unwrap().1;
+        assert!(
+            version.starts_with(|c: char| c.is_ascii_digit()),
+            "the version is pinned: {args:?}"
+        );
+        // The stand-in writes nothing; that must not count as a conversion.
+        let e = dispatch(
+            "convert",
+            &json!({"input": a, "output": b, "allow_download": true}),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("wrote no"), "{e}");
+        std::env::set_var("SPLATCRAFT_BUNX", d.path().join("missing"));
+        let e = dispatch("convert", &json!({"input": a, "output": b})).unwrap_err();
+        assert_eq!(e.error_type(), "unsupported");
+        std::env::remove_var("SPLATCRAFT_SPLAT_TRANSFORM");
+        std::env::remove_var("SPLATCRAFT_BUNX");
     }
 
     #[test]

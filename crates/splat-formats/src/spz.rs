@@ -34,7 +34,15 @@ const MAGIC: u32 = 0x5053_474e;
 const HEADER_V23: usize = 16;
 const HEADER_V4: usize = 32;
 const COLOR_SCALE: f32 = 0.15;
+/// Fractional bits of a stored position: 12 (steps of 1/4096) while everything
+/// lies within 2048 units of the origin, fewer for larger scenes.
 const FRACTIONAL_BITS: u8 = 12;
+/// Coarser than this (steps of 1/256, up to 32768 units) is refused.
+const MIN_FRACTIONAL_BITS: u8 = 8;
+/// Largest stored position value (24 bit, signed).
+const MAX_FIXED: f32 = 8_388_607.0;
+/// Largest log size one byte can hold (`255 / 16 - 10`), about 380 units.
+const MAX_LOG_SIZE: f32 = 5.937_5;
 /// Cap on decompressed size (guards against gzip/zstd bombs).
 const MAX_DECOMPRESSED: u64 = 8 * 1024 * 1024 * 1024;
 /// Coordinate-system extension type (ADBE vendor, id 3).
@@ -82,6 +90,51 @@ fn le_u64(b: &[u8], at: usize) -> u64 {
     u64::from_le_bytes([g(0), g(1), g(2), g(3), g(4), g(5), g(6), g(7)])
 }
 
+/// How many fractional bits the positions of `s` can have. An error when they
+/// do not fit even with coarse steps: storing them would move splats.
+fn fractional_bits(s: &Splats) -> Result<u8> {
+    let far = s
+        .positions
+        .iter()
+        .flatten()
+        .fold(0.0f32, |m, v| m.max(v.abs()));
+    (MIN_FRACTIONAL_BITS..=FRACTIONAL_BITS)
+        .rev()
+        .find(|b| far * (1u32 << b) as f32 <= MAX_FIXED)
+        .ok_or_else(|| {
+            FormatError::Invalid(format!(
+                "a splat lies {far} units from the origin and SPZ holds about {:.0}; crop the outliers, scale the scene down, or use .ply",
+                MAX_FIXED / (1u32 << MIN_FRACTIONAL_BITS) as f32
+            ))
+        })
+}
+
+/// What writing `s` as SPZ would change beyond the usual rounding, in words
+/// for the user. Empty for an ordinary scene.
+pub fn write_warnings(s: &Splats) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Ok(bits) = fractional_bits(s) {
+        if bits < FRACTIONAL_BITS {
+            out.push(format!(
+                "the scene is larger than 2048 units, so positions are stored in steps of 1/{} unit instead of 1/{}",
+                1u32 << bits,
+                1u32 << FRACTIONAL_BITS
+            ));
+        }
+    }
+    let big = s
+        .scales
+        .iter()
+        .filter(|sc| sc.iter().any(|v| *v > MAX_LOG_SIZE))
+        .count();
+    if big > 0 {
+        out.push(format!(
+            "{big} splats are larger than SPZ can hold (about 380 units) and are stored smaller"
+        ));
+    }
+    out
+}
+
 /// One raw (uncompressed) attribute stream per SPZ core attribute.
 struct PackedAttrs {
     positions: Vec<u8>,
@@ -90,10 +143,17 @@ struct PackedAttrs {
     scales: Vec<u8>,
     rotations: Vec<u8>,
     sh: Vec<u8>,
+    fractional_bits: u8,
 }
 
 fn pack_attributes(splats: &Splats) -> Result<PackedAttrs> {
     splats.validate()?;
+    if let Some(i) = splats.first_non_finite() {
+        return Err(FormatError::Invalid(format!(
+            "splat {i} has a value that is not finite, which SPZ cannot hold; prune it first (drop_non_finite)"
+        )));
+    }
+    let fractional_bits = fractional_bits(splats)?;
     let s = splats.to_coords(Coords::Rub);
     let n = s.len();
     let nc = rest_coeffs(s.sh_degree);
@@ -104,10 +164,10 @@ fn pack_attributes(splats: &Splats) -> Result<PackedAttrs> {
     let mut rotations = Vec::with_capacity(n * 4);
     let mut sh = Vec::with_capacity(n * 3 * nc);
 
-    let scale = (1u32 << FRACTIONAL_BITS) as f32;
+    let scale = (1u32 << fractional_bits) as f32;
     for p in &s.positions {
         for v in p {
-            let fixed = (v * scale).round().clamp(-8_388_608.0, 8_388_607.0) as i32;
+            let fixed = (v * scale).round() as i32;
             let b = fixed.to_le_bytes();
             positions.extend_from_slice(&b[..3]);
         }
@@ -146,6 +206,7 @@ fn pack_attributes(splats: &Splats) -> Result<PackedAttrs> {
         scales,
         rotations,
         sh,
+        fractional_bits,
     })
 }
 
@@ -177,7 +238,7 @@ fn write_v3(splats: &Splats) -> Result<Vec<u8>> {
     raw.extend_from_slice(&3i32.to_le_bytes());
     raw.extend_from_slice(&n_i32.to_le_bytes());
     raw.push(s.sh_degree);
-    raw.push(FRACTIONAL_BITS);
+    raw.push(attrs.fractional_bits);
     raw.push(u8::from(s.antialiased));
     raw.push(0);
     raw.extend_from_slice(&attrs.positions);
@@ -229,7 +290,7 @@ fn write_v4_inner(splats: &Splats) -> Result<Vec<u8>> {
     out.extend_from_slice(&4u32.to_le_bytes());
     out.extend_from_slice(&n_u32.to_le_bytes());
     out.push(splats.sh_degree);
-    out.push(FRACTIONAL_BITS);
+    out.push(attrs.fractional_bits);
     out.push(u8::from(splats.antialiased));
     #[allow(clippy::cast_possible_truncation)]
     let ns = num_streams as u8;
@@ -838,6 +899,33 @@ mod tests {
         let back = read(&write(&s).unwrap()).unwrap().to_coords(Coords::Rdf);
         assert!((back.positions[0][0] + 3.25).abs() < 3e-4);
         assert!((back.positions[0][2] - 100.5).abs() < 3e-4);
+    }
+
+    #[test]
+    fn far_positions_stay_where_they_are() {
+        for version in [SpzVersion::V3, SpzVersion::V4] {
+            let mut s = synthetic(3, 0, 5);
+            s.positions[1] = [5000.25, -20_000.5, 3.0];
+            let back = read(&write_version(&s, version).unwrap()).unwrap();
+            let back = back.to_coords(Coords::Rdf);
+            for k in 0..3 {
+                let d = (back.positions[1][k] - s.positions[1][k]).abs();
+                assert!(d < 0.01, "{version:?} axis {k} moved by {d}");
+            }
+        }
+    }
+
+    #[test]
+    fn positions_spz_cannot_hold_are_refused() {
+        for bad in [1.0e6, f32::NAN, f32::INFINITY] {
+            let mut s = synthetic(3, 0, 5);
+            s.positions[1][2] = bad;
+            assert!(write(&s).is_err(), "{bad} was written");
+            assert!(write_v4(&s).is_err(), "{bad} was written as v4");
+        }
+        let mut s = synthetic(3, 0, 5);
+        s.opacities[2] = f32::NAN;
+        assert!(write(&s).is_err(), "a non-finite opacity was written");
     }
 
     #[test]

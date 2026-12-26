@@ -13,7 +13,7 @@ use splatcraft_core::{dispatch, error_json};
 #[command(
     name = "splatcraft-cli",
     version,
-    about = "Gaussian splat toolkit (PLY, SPZ)"
+    about = "Gaussian splat toolkit (PLY, SPZ, .splat)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -41,12 +41,13 @@ enum Cmd {
         #[arg(long)]
         versions: bool,
     },
-    /// Summarise a .ply or .spz file.
+    /// Summarise a .ply, .spz or .splat file.
     Inspect {
         #[arg(long)]
         path: String,
     },
-    /// Convert between .ply and .spz.
+    /// Convert between .ply, .spz and .splat. For .sog, .ksplat and .glb the separate
+    /// program splat-transform is used, if installed.
     Convert {
         #[arg(long)]
         input: String,
@@ -57,6 +58,10 @@ enum Cmd {
         /// SPZ output version (3 default, 4 for the zstd container).
         #[arg(long, default_value_t = 3)]
         spz_version: u8,
+        /// If splat-transform is not installed: download the pinned version from npm
+        /// with bunx and run it. Nothing is ever downloaded without this.
+        #[arg(long)]
+        allow_download: bool,
     },
     /// Edit with a JSON step list, e.g. '[{"op":"crop","min":[-1,-1,-1],"max":[1,1,1]}]'.
     Edit {
@@ -138,8 +143,9 @@ enum Cmd {
         #[arg(long)]
         args: String,
     },
-    /// Export a splat and its collider mesh to another app. Built target: blender
-    /// (writes a .blend via background Blender). unity3d, resonite, overte: not built yet.
+    /// Export a splat and its collider mesh to another app. Targets: blender
+    /// (writes a .blend via background Blender), unity3d (copies into a project), resonite
+    /// and overte (through XRCraft).
     Export {
         #[arg(long, default_value = "blender")]
         target: String,
@@ -443,9 +449,10 @@ fn main() {
             output,
             overwrite,
             spz_version,
+            allow_download,
         } => run(
             "convert",
-            json!({"input": input, "output": output, "overwrite": overwrite, "spz_version": spz_version}),
+            json!({"input": input, "output": output, "overwrite": overwrite, "spz_version": spz_version, "allow_download": allow_download}),
         ),
         Cmd::Edit {
             input,
