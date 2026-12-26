@@ -100,11 +100,18 @@ pub fn effective_tools_dir() -> (Option<PathBuf>, &'static str) {
     if let Some(t) = load().tools_dir.filter(|s| !s.trim().is_empty()) {
         return (Some(PathBuf::from(t.trim())), "settings");
     }
-    let local = PathBuf::from("tools");
-    if local.is_dir() {
-        return (Some(local), "default");
+    // Beside the program, or in the working folder. An agent's working folder
+    // may be one it writes to, so it does not count then.
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|e| Some(e.parent()?.join("tools")));
+    let here = crate::paths::automation_roots()
+        .is_none()
+        .then(|| PathBuf::from("tools"));
+    match beside.into_iter().chain(here).find(|d| d.is_dir()) {
+        Some(d) => (Some(d), "default"),
+        None => (None, "none"),
     }
-    (None, "none")
 }
 
 pub fn settings_op(args: &Value) -> Result<Value> {
@@ -127,6 +134,17 @@ pub fn settings_op(args: &Value) -> Result<Value> {
             }))
         }
         "set" => {
+            if crate::paths::automation_roots().is_some() {
+                let raises_cap = args
+                    .get("marble_cap")
+                    .is_some_and(|v| v.as_u64().is_none_or(|n| n > effective_marble_cap().0));
+                if raises_cap || args.get("tools_dir").is_some() {
+                    return Err(Error::Outside(
+                        "an agent cannot raise the spend cap or change the folder programs are started from; the person can, in the window (Settings)"
+                            .into(),
+                    ));
+                }
+            }
             // Never overwrite a file we could not read: that would lose its contents.
             let mut s = load_checked()?;
             if let Some(v) = args.get("marble_cap") {
@@ -266,6 +284,28 @@ mod tests {
         let long = "x".repeat(MAX_CHAT_INSTRUCTIONS + 1);
         assert!(settings_op(&json!({"action": "set", "chat_instructions": long})).is_err());
         assert!(settings_op(&json!({"action": "bogus"})).is_err());
+    }
+
+    /// The tools folder holds programs that get started, and the cap guards
+    /// real money: an agent must not move either.
+    #[test]
+    fn an_agent_cannot_change_programs_or_raise_the_cap() {
+        let _g = crate::ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let d = tempfile::tempdir().unwrap();
+        std::env::set_var("SPLATCRAFT_DATA", d.path());
+        std::env::remove_var("SPLATCRAFT_MARBLE_CAP");
+        crate::paths::set_automation_roots(d.path(), d.path()).unwrap();
+        let tools = settings_op(&json!({"action": "set", "tools_dir": "x"}));
+        let more = settings_op(&json!({"action": "set", "marble_cap": DEFAULT_CAP + 1}));
+        let less = settings_op(&json!({"action": "set", "marble_cap": 1}));
+        let reset = settings_op(&json!({"action": "set", "marble_cap": null}));
+        crate::paths::clear_automation_roots();
+        assert_eq!(tools.unwrap_err().error_type(), "outside");
+        assert_eq!(more.unwrap_err().error_type(), "outside");
+        assert!(less.is_ok());
+        assert_eq!(reset.unwrap_err().error_type(), "outside");
     }
 
     #[test]

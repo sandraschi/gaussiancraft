@@ -262,6 +262,14 @@ pub(crate) fn unity(args: &Value) -> Result<Value> {
         )));
     }
 
+    // A link inside the project must not lead an agent's files elsewhere.
+    for p in [Some(&dest), splat_file.as_ref(), mesh_file.as_ref()]
+        .into_iter()
+        .flatten()
+        .chain(add_gltfast.then_some(&manifest))
+    {
+        crate::paths::writable(p.clone())?;
+    }
     std::fs::create_dir_all(&dest)?;
     let mut splats = None;
     if let (Some(src), Some(dst)) = (&ins.input, &splat_file) {

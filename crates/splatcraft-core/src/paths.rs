@@ -8,11 +8,13 @@
 //! - `SPLATCRAFT_ROOT` (older, single root for reads and writes), used when no
 //!   automation roots are set.
 //!
-//! The checks are lexical (`..` components are resolved without touching the
-//! disk), so they also work for output files that do not exist yet. Files the
-//! app keeps for itself under its data folder are not user paths and are not
-//! checked here.
-
+//! With automation roots a path is judged by its real place: links and
+//! junctions are followed, what does not exist yet is judged by its nearest
+//! folder that does, and network paths, devices, hidden streams and files with
+//! a second name (hard links) are refused. Not covered: a folder swapped
+//! between the check and the opening. `SPLATCRAFT_ROOT` is checked by spelling
+//! only. Files the app keeps for itself under its data folder are not user
+//! paths and are not checked here (see [`crate::datadir`]).
 use std::path::{Component, Path, PathBuf};
 use std::sync::RwLock;
 
@@ -82,23 +84,135 @@ fn roots() -> Option<Roots> {
     ROOTS.read().ok().and_then(|g| g.clone())
 }
 
-fn absolute_dir(p: &Path, what: &str) -> Result<PathBuf> {
-    let full = std::path::absolute(p)
-        .map_err(|e| Error::Invalid(format!("{what} '{}': {e}", p.display())))?;
-    if !full.is_dir() {
-        return Err(Error::Invalid(format!(
-            "{what} '{}' is not an existing folder",
-            p.display()
-        )));
-    }
-    Ok(normalize(&full))
+fn real_dir(p: &Path, what: &str) -> Result<PathBuf> {
+    p.canonicalize()
+        .ok()
+        .filter(|full| full.is_dir())
+        .ok_or_else(|| {
+            Error::Invalid(format!(
+                "{what} '{}' is not an existing folder",
+                p.display()
+            ))
+        })
 }
 
+/// A resolved path as people and programs write it, without the `\\?\` that
+/// Windows puts in front.
+pub(crate) fn shown(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => rest.to_owned(),
+        _ => text.into_owned(),
+    }
+}
+
+/// Paths that must not even be looked at, with the reason.
+fn never_a_file(path: &str) -> Option<&'static str> {
+    let slashed = path.replace('\\', "/");
+    if slashed.starts_with("//") || slashed.starts_with("/??/") {
+        return Some("it is a network or device path");
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let rest = match slashed.as_bytes() {
+        [letter, b':', after @ ..] if letter.is_ascii_alphabetic() => {
+            if after.first() != Some(&b'/') {
+                return Some("it depends on the current folder of a drive");
+            }
+            &slashed[2..]
+        }
+        _ => slashed.as_str(),
+    };
+    if rest.contains(':') {
+        return Some("it names a hidden stream");
+    }
+    const DEVICES: [&str; 7] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"];
+    let device = rest.split('/').any(|part| {
+        let stem = part.split('.').next().unwrap_or_default();
+        let stem = stem.trim_end().to_uppercase();
+        let port = stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|n| {
+                n.chars().count() == 1
+                    && n.chars().all(|c| "123456789\u{b9}\u{b2}\u{b3}".contains(c))
+            });
+        port || DEVICES.contains(&stem.as_str())
+    });
+    device.then_some("it is a device name")
+}
+
+/// The real place of a path. What is not there yet is judged by its nearest
+/// folder that is.
+fn real_place(path: &Path) -> Option<PathBuf> {
+    let mut rest = Vec::new();
+    let mut here = path;
+    loop {
+        match here.canonicalize() {
+            Ok(real) => return Some(rest.iter().rev().fold(real, |p, part| p.join(part))),
+            // A link to nowhere: writing to it would create its target.
+            Err(_) if here.symlink_metadata().is_ok() => return None,
+            Err(_) => {
+                match here.components().next_back()? {
+                    Component::Normal(name) => rest.push(name.to_owned()),
+                    _ => return None, // `..` below something that is not there
+                }
+                here = here.parent()?;
+            }
+        }
+    }
+}
+
+/// How many names (hard links) a file has. `None` when the system does not say.
+#[cfg(windows)]
+fn names(file: &Path) -> Option<u64> {
+    let handle = winapi_util::Handle::from_path(file).ok()?;
+    let info = winapi_util::file::information(&handle).ok()?;
+    Some(info.number_of_links())
+}
+
+/// How many names (hard links) a file has. `None` when the system does not say.
+#[cfg(unix)]
+fn names(file: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    Some(file.metadata().ok()?.nlink())
+}
+
+impl Roots {
+    /// The real path, if an agent may use it that way. Relative paths belong to
+    /// the write folder.
+    fn allow(&self, given: &Path, write: bool) -> Result<PathBuf> {
+        let what = if write { "write" } else { "read" };
+        let refuse = |why: &str| {
+            Error::Outside(format!(
+                "not allowed to {what} '{}': {why} (read folder: {}; write folder: {})",
+                given.display(),
+                shown(&self.read),
+                shown(&self.write)
+            ))
+        };
+        if let Some(why) = never_a_file(&given.to_string_lossy()) {
+            return Err(refuse(why));
+        }
+        let full = Path::new(&shown(&self.write)).join(given);
+        let real = real_place(&full).ok_or_else(|| refuse("the path cannot be resolved"))?;
+        if !(real.starts_with(&self.write) || !write && real.starts_with(&self.read)) {
+            return Err(refuse("it is outside the folders this agent was given"));
+        }
+        if real.is_file() && names(&real) != Some(1) {
+            return Err(refuse(
+                "the same file has a second name (hard link), which may be outside; use a copy",
+            ));
+        }
+        Ok(PathBuf::from(shown(&real)))
+    }
+}
 /// Confine user paths to the automation roots for the rest of the process.
 pub fn set_automation_roots(read: &Path, write: &Path) -> Result<()> {
     let r = Roots {
-        read: absolute_dir(read, "--automation-read-root")?,
-        write: absolute_dir(write, "--automation-write-root")?,
+        read: real_dir(read, "--automation-read-root")?,
+        write: real_dir(write, "--automation-write-root")?,
     };
     let mut g = ROOTS
         .write()
@@ -109,12 +223,7 @@ pub fn set_automation_roots(read: &Path, write: &Path) -> Result<()> {
 
 /// The automation roots as strings, for status output.
 pub fn automation_roots() -> Option<(String, String)> {
-    roots().map(|r| {
-        (
-            r.read.to_string_lossy().into_owned(),
-            r.write.to_string_lossy().into_owned(),
-        )
-    })
+    roots().map(|r| (shown(&r.read), shown(&r.write)))
 }
 
 #[cfg(test)]
@@ -127,17 +236,10 @@ pub(crate) fn clear_automation_roots() {
 /// Check a path the op is about to write (also one derived from an input,
 /// such as `<input stem>.blend`). Without automation roots it is returned as is.
 pub fn writable(p: PathBuf) -> Result<PathBuf> {
-    let Some(r) = roots() else {
-        return Ok(p);
-    };
-    let full = if p.is_absolute() { p } else { r.write.join(p) };
-    if !within(&r.write, &full) {
-        return Err(Error::Outside(format!(
-            "'{}' is outside the automation write root",
-            full.display()
-        )));
+    match roots() {
+        Some(r) => r.allow(&p, true),
+        None => Ok(p),
     }
-    Ok(normalize(&full))
 }
 
 /// Resolve a user path the op will write.
@@ -149,13 +251,7 @@ pub fn resolve_out(raw: &str) -> Result<PathBuf> {
 pub fn resolve(raw: &str) -> Result<PathBuf> {
     let p = PathBuf::from(raw);
     if let Some(r) = roots() {
-        let full = if p.is_absolute() { p } else { r.write.join(p) };
-        if !within(&r.read, &full) && !within(&r.write, &full) {
-            return Err(Error::Outside(format!(
-                "path '{raw}' is outside the automation read and write roots"
-            )));
-        }
-        return Ok(normalize(&full));
+        return r.allow(&p, false);
     }
     if let Ok(root) = std::env::var("SPLATCRAFT_ROOT") {
         if !root.is_empty() {
@@ -211,6 +307,79 @@ mod tests {
         clear_automation_roots();
         assert!(resolve(&s(&outside)).is_ok());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Ways out of the folders that a check of the spelling alone lets through.
+    #[test]
+    fn links_streams_and_devices_do_not_lead_out() {
+        let _g = crate::ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let d = tempfile::tempdir().unwrap();
+        let (read, write, secret) = (
+            d.path().join("in"),
+            d.path().join("out"),
+            d.path().join("secret"),
+        );
+        for f in [&read, &write, &secret] {
+            std::fs::create_dir(f).unwrap();
+        }
+        std::fs::write(secret.join("s.ply"), b"x").unwrap();
+        std::fs::write(read.join("ok.ply"), b"x").unwrap();
+        std::fs::hard_link(secret.join("s.ply"), read.join("hard.ply")).unwrap();
+        for folder in [&read, &write] {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&secret, folder.join("link")).unwrap();
+            #[cfg(windows)]
+            assert!(std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(folder.join("link"))
+                .arg(&secret)
+                .output()
+                .unwrap()
+                .status
+                .success());
+        }
+        set_automation_roots(&read, &write).unwrap();
+        let s = |p: PathBuf| p.to_string_lossy().into_owned();
+        let mut passed = Vec::new();
+        for raw in [
+            s(read.join("link").join("s.ply")),
+            s(read.join("hard.ply")),
+            s(read.join("..").join("secret").join("s.ply")),
+            "link/s.ply".to_string(),
+        ] {
+            if resolve(&raw).is_ok() {
+                passed.push(raw);
+            }
+        }
+        for raw in [
+            s(write.join("link").join("new.ply")),
+            "link/deeper/new.ply".to_string(),
+        ] {
+            if resolve_out(&raw).is_ok() {
+                passed.push(raw);
+            }
+        }
+        if cfg!(windows) {
+            for raw in [
+                s(read.join("ok.ply:hidden")),
+                "C:drive-relative.ply".to_string(),
+                "NUL.ply".to_string(),
+                "\\\\server\\share\\a.ply".to_string(),
+                "//./pipe/x".to_string(),
+            ] {
+                if resolve(&raw).is_ok() {
+                    passed.push(raw);
+                }
+            }
+        }
+        let good = resolve(&s(read.join("ok.ply")));
+        let new = resolve_out("new folder/new.ply");
+        clear_automation_roots();
+        assert!(passed.is_empty(), "let through: {passed:#?}");
+        assert!(good.unwrap().is_file());
+        assert!(!new.unwrap().to_string_lossy().starts_with(r"\\?\"));
     }
 
     #[test]

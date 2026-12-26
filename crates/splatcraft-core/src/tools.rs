@@ -219,7 +219,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_settings",
-            "description": "Read or update persisted splatcraft settings (<data>/settings.json): marble_cap and tools_dir. Environment variables still override stored values. API keys are never stored here.",
+            "description": "Read or update persisted splatcraft settings (<data>/settings.json): marble_cap and tools_dir. With automation folders set (MCP) tools_dir cannot be changed and marble_cap only lowered. Environment variables still override stored values. API keys are never stored here.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
