@@ -28,6 +28,7 @@ Fixed
 - Menu entries that only wrote a status text work now or are gone.
 - The toolbar was cut off in the default window.
 - Negative camera angles work on the command line.
+- The MCP server refused the first message of clients started from Windows PowerShell 5.1 (byte-order mark).
 
 Making new splats needs separate programs or a World Labs account, and no full training run has been
 completed yet. Known gaps: `docs/gaps.md`.

@@ -71,6 +71,15 @@ pub fn handle(msg: &Value) -> Option<Value> {
     }
 }
 
+fn answer(line: &str) -> Option<Value> {
+    match serde_json::from_str::<Value>(line.trim_start_matches('\u{feff}')) {
+        Ok(msg) => handle(&msg),
+        Err(_) => Some(
+            json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "parse error"}}),
+        ),
+    }
+}
+
 pub fn run_stdio() {
     eprintln!("splatcraft mcp {} ready on stdio", splatcraft_core::VERSION);
     let stdin = std::io::stdin();
@@ -80,13 +89,7 @@ pub fn run_stdio() {
         if line.trim().is_empty() {
             continue;
         }
-        let resp = match serde_json::from_str::<Value>(&line) {
-            Ok(msg) => handle(&msg),
-            Err(_) => Some(
-                json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "parse error"}}),
-            ),
-        };
-        if let Some(r) = resp {
+        if let Some(r) = answer(&line) {
             if writeln!(out, "{r}").is_err() || out.flush().is_err() {
                 break;
             }
@@ -106,6 +109,16 @@ mod tests {
         assert_eq!(negotiate_protocol(&p("2025-06-18")), "2025-06-18");
         assert_eq!(negotiate_protocol(&p("1999-01-01")), PROTOCOL);
         assert_eq!(negotiate_protocol(&Value::Null), PROTOCOL);
+    }
+
+    /// Windows PowerShell 5.1 puts a byte-order mark before piped text.
+    #[test]
+    fn a_byte_order_mark_before_the_first_message_is_accepted() {
+        let msg = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+        let plain = answer(msg).unwrap();
+        assert_eq!(plain["id"], 1);
+        assert_eq!(answer(&format!("\u{feff}{msg}")).unwrap(), plain);
+        assert_eq!(answer("no json").unwrap()["error"]["code"], -32700);
     }
 
     #[test]
