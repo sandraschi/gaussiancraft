@@ -22,7 +22,7 @@ Changed
 - No online checks before you ask for them.
 - Loading and long calls no longer freeze the window.
 - An agent (MCP) cannot leave its two folders through links, junctions, hard links or special names, and
-  cannot raise the World Labs spend cap or change the tools folder.
+  cannot raise the World Labs spend cap, change the tools folder or choose the server your Plex token is sent to.
 
 Fixed
 

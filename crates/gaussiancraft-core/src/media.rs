@@ -179,13 +179,20 @@ pub fn paintings(args: &Value) -> Result<Value> {
 // ---------------- plex ----------------
 
 fn plex_base(args: &Value) -> Result<String> {
-    let raw = match opt_str(args, "url")? {
-        Some(u) => u.to_string(),
-        None => std::env::var("PLEX_URL")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| DEFAULT_PLEX.to_string()),
-    };
+    let own = std::env::var("PLEX_URL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_PLEX.to_string());
+    let raw = opt_str(args, "url")?.unwrap_or(&own);
+    // The stored token is sent to this address.
+    if crate::paths::automation_roots().is_some()
+        && raw.trim_end_matches('/') != own.trim_end_matches('/')
+    {
+        return Err(Error::Outside(
+            "an agent cannot choose the Plex server, because your Plex token is sent to it; the person can, with PLEX_URL or in the window"
+                .into(),
+        ));
+    }
     if !(raw.starts_with("http://") || raw.starts_with("https://")) {
         return Err(Error::Invalid(
             "Plex url must start with http:// or https://".into(),
@@ -507,6 +514,23 @@ mod tests {
         assert!(painting_path(&r, "../outside.jpg").is_err());
         assert!(painting_path(&r, "Bellini/notes.txt").is_err());
         assert!(painting_path(&r, "C:/x.jpg").is_err());
+    }
+
+    /// The stored token goes to the address, so an agent must not choose it.
+    #[test]
+    fn an_agent_cannot_send_the_plex_token_to_another_server() {
+        let _g = crate::ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        std::env::remove_var("PLEX_URL");
+        let d = tempfile::tempdir().unwrap();
+        crate::paths::set_automation_roots(d.path(), d.path()).unwrap();
+        let other = plex(&json!({"action": "status", "url": "http://127.0.0.1:1"}));
+        let own = plex_base(&json!({"url": format!("{DEFAULT_PLEX}/")}));
+        let none = plex_base(&json!({}));
+        crate::paths::clear_automation_roots();
+        assert_eq!(other.unwrap_err().error_type(), "outside");
+        assert_eq!(own.unwrap(), none.unwrap(), "the user's own server is fine");
     }
 
     #[test]

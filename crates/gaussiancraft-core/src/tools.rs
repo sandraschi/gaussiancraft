@@ -346,7 +346,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_plex",
-            "description": "Plex as a media source (url or PLEX_URL, default http://127.0.0.1:32400; token from PLEX_TOKEN or the credential store, never returned). action=status|libraries|browse (section, page, page_size)|episodes (rating_key)|item (rating_key)|clip (rating_key, start_secs, seconds 1-60: ffmpeg cuts a 720p clip into <data>/plex)|generate (clip, then worlds generate kind=video: a dry run unless confirm_spend=true, which only the owner may approve).",
+            "description": "Plex as a media source (server from PLEX_URL, default http://127.0.0.1:32400; an MCP client cannot name another in url; token from PLEX_TOKEN or the credential store, never returned). action=status|libraries|browse (section, page, page_size)|episodes (rating_key)|item (rating_key)|clip (rating_key, start_secs, seconds 1-60: ffmpeg cuts a 720p clip into <data>/plex)|generate (clip, then worlds generate kind=video: a dry run unless confirm_spend=true, which only the owner may approve).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["status", "libraries", "browse", "episodes", "item", "clip", "generate"], "default": "status"},
                 "url": {"type": "string"}, "section": {"type": "string"}, "rating_key": {"type": "string"},
@@ -540,10 +540,14 @@ pub fn reads_only(name: &str, args: &Value) -> bool {
             _ => false,
         },
         // `generate` cuts a clip to disk even as a dry run.
-        "splat_plex" => matches!(
-            action,
-            "" | "status" | "libraries" | "browse" | "episodes" | "item"
-        ),
+        // The stored token goes to `url`, so another address is asked about.
+        "splat_plex" => {
+            !set(args, "url")
+                && matches!(
+                    action,
+                    "" | "status" | "libraries" | "browse" | "episodes" | "item"
+                )
+        }
         "splat_train" | "splat_sharp" | "splat_trellis" => {
             matches!(action, "plan" | "status" | "log" | "list")
         }
@@ -583,6 +587,9 @@ pub fn confirm_note(name: &str, args: &Value) -> Option<String> {
     if name == "splat_settings" && args.get("marble_cap").is_some() {
         return Some("Changes the World Labs spending cap.".to_string());
     }
+    if name == "splat_plex" && set(args, "url") {
+        return Some("Sends your stored Plex token to the address in url.".to_string());
+    }
     if set(args, "overwrite") {
         return Some("Replaces an existing file.".to_string());
     }
@@ -617,6 +624,10 @@ mod tests {
                 json!({"action": "generate", "confirm_spend": true}),
             ),
             ("splat_plex", json!({"action": "generate"})),
+            (
+                "splat_plex",
+                json!({"action": "status", "url": "http://x.test"}),
+            ),
             ("splat_train", json!({"action": "start"})),
             (
                 "splat_settings",
