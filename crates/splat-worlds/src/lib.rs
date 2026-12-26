@@ -1,4 +1,4 @@
-//! World Labs Marble client for splatcraft.
+//! World Labs Marble client for GaussianCraft.
 //!
 //! API shape taken from the working Python bridge in `worldlabs-mcp`:
 //! base `https://api.worldlabs.ai/marble/v1`, header `WLT-Api-Key`,

@@ -1,12 +1,12 @@
 ---
-name: splatcraft-workflow
-description: Use when working with 3D Gaussian splats in SplatCraft - inspect, convert, edit, merge, render, make splats (local or World Labs) and export them.
+name: gaussiancraft-workflow
+description: Use when working with 3D Gaussian splats in GaussianCraft - inspect, convert, edit, merge, render, make splats (local or World Labs) and export them.
 ---
 
-# SplatCraft workflow
+# GaussianCraft workflow
 
 A splat is a 3D scene stored as many small coloured blobs (Gaussians) in a `.ply` or `.spz`
-file. SplatCraft inspects, edits, renders and makes them. Every function is one tool; every
+file. GaussianCraft inspects, edits, renders and makes them. Every function is one tool; every
 result is JSON with `success`. When `success` is false, tell the user the `error` text as it is.
 
 ## Rules
