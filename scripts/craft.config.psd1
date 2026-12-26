@@ -11,8 +11,11 @@
     CliPackage  = 'splatcraft-mcp'
     CliBin      = 'splatcraft-cli'
     CliSmoke    = @('status')
+    # The MCP server refuses to start without its two folders (Craft rule 18):
+    # mcp --automation-read-root <folder> --automation-write-root <folder>.
     McpArgs     = @('mcp')
-    McpSmoke    = @('mcp')
+    McpNeedsRoots = $true
+    McpSmoke    = @('mcp', '--automation-read-root', 'docs', '--automation-write-root', 'docs')
     Installer   = $true
     Mcpb        = $true
 }

@@ -4,20 +4,21 @@
     Install the Windows app and the CLI for this craft.
 
 .DESCRIPTION
-    VENDORED from mcp-central-docs\templates\craft-app (identical in every craft repo).
+    VENDORED from mcp-central-docs\templates\craft-app; here with -ReadRoot and -WriteRoot.
     Copies the release app and CLI into %LOCALAPPDATA%\Programs\<Display>, adds that
     folder to the user PATH, and creates a Start Menu shortcut for the app.
     -RegisterClients also registers the installed MCP exe with the IDEs that are
     present (Cursor, Claude Desktop, Claude Code, Antigravity, Windsurf, OpenCode).
-    -Clients limits that list. -Mcpb packs the Claude Desktop extension bundle when
+    -Clients limits that list. -ReadRoot and -WriteRoot are the two folders an agent may
+    use; the MCP server does not start without them, so registering needs both. -Mcpb packs the Claude Desktop extension bundle when
     mcpb\manifest.json exists and installs it. A .mcpb is Claude Desktop only.
     -Uninstall removes the app, the Start Menu entries, the PATH entry, and the
     IDE config entries. -Check prints the plan and writes nothing.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1 -RegisterClients
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1 -RegisterClients -Clients cursor,claude-desktop
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1 -RegisterClients -ReadRoot D:\splats -WriteRoot D:\splats\out
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1 -RegisterClients -Clients cursor,claude-desktop -ReadRoot D:\splats -WriteRoot D:\splats\out
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1 -Mcpb
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1 -Check
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1 -Uninstall
@@ -27,6 +28,8 @@ param(
     [switch]$Uninstall,
     [switch]$RegisterClients,
     [string[]]$Clients,
+    [string]$ReadRoot,
+    [string]$WriteRoot,
     [switch]$Mcpb
 )
 
@@ -45,6 +48,17 @@ if (-not $mcpBin -or -not $mcpPkg) {
 $mcpArgs = @()
 if ($cfg.McpArgs) {
     foreach ($arg in @($cfg.McpArgs)) { $mcpArgs += [string]$arg }
+}
+
+if ($cfg.McpNeedsRoots -and ($RegisterClients -or $Clients) -and -not $Uninstall) {
+    foreach ($folder in @($ReadRoot, $WriteRoot)) {
+        if (-not $folder -or -not (Test-Path -LiteralPath $folder -PathType Container)) {
+            Write-Host "[$($cfg.Name)] registering needs -ReadRoot and -WriteRoot, two folders that exist" -ForegroundColor Red
+            exit 1
+        }
+    }
+    $mcpArgs += '--automation-read-root', (Resolve-Path -LiteralPath $ReadRoot).ProviderPath
+    $mcpArgs += '--automation-write-root', (Resolve-Path -LiteralPath $WriteRoot).ProviderPath
 }
 
 $pairs = @()

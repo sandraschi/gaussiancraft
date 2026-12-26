@@ -1,9 +1,9 @@
 {
   "manifest_version": "0.2",
   "name": "splatcraft",
-  "display_name": "splatcraft",
+  "display_name": "SplatCraft",
   "version": "__VERSION__",
-  "description": "Pure-Rust Gaussian splat toolkit: inspect, convert, edit, merge, render, Marble world generation and video-to-splat training.",
+  "description": "Inspect, convert, edit, merge and render Gaussian splat files (.ply, .spz, .splat) in the two folders you choose. Making new splats needs separate programs or a World Labs account.",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -30,14 +30,14 @@
   "user_config": {
     "read_root": {
       "type": "directory",
-      "title": "Folder splatcraft may read",
-      "description": "Splats, photos and videos the agent may open. The write folder is readable too.",
+      "title": "Folder SplatCraft may read",
+      "description": "Splats, photos and videos the agent may open. The write folder is readable too. Nothing outside is opened, also not through links.",
       "required": true
     },
     "write_root": {
       "type": "directory",
-      "title": "Folder splatcraft may write",
-      "description": "Where converted, edited, rendered and trained files may be written.",
+      "title": "Folder SplatCraft may write",
+      "description": "Where converted, edited, rendered and trained files may be written. Nothing outside is written.",
       "required": true
     }
   },
@@ -45,14 +45,34 @@
     "platforms": ["win32"]
   },
   "tools": [
-    { "name": "splat_inspect", "description": "Count, bounds, SH degree and stats of a PLY or SPZ splat file." },
-    { "name": "splat_convert", "description": "Convert between PLY and SPZ." },
-    { "name": "splat_edit", "description": "Ordered crop, prune, transform and reduce_sh pipeline." },
+    { "name": "splat_inspect", "description": "Count, bounds, SH degree and stats of a .ply, .spz or .splat file." },
+    { "name": "splat_convert", "description": "Convert between .ply, .spz and .splat; other formats need the separate program splat-transform." },
+    { "name": "splat_edit", "description": "Ordered crop, prune, transform and reduce_sh steps, written to a new file." },
     { "name": "splat_merge", "description": "Merge 2 to 64 splat files." },
-    { "name": "splat_render", "description": "Headless GPU PNG render of a splat file." },
-    { "name": "splat_worlds", "description": "World Labs Marble client with a spend ledger; generate is a dry run unless confirmed." },
-    { "name": "splat_train", "description": "Video, images or COLMAP dataset to splat via ffmpeg, COLMAP and Brush." },
-    { "name": "splat_engine_status", "description": "Report which external engines are available." },
-    { "name": "splat_synth", "description": "Generate labelled synthetic splat data for testing." }
+    { "name": "splat_render", "description": "PNG picture of a splat file, black or transparent background. Needs a graphics adapter." },
+    { "name": "splat_train", "description": "Video, images or a COLMAP dataset to a splat with the separate programs ffmpeg, COLMAP and Brush." },
+    { "name": "splat_engine_status", "description": "Which separate programs are installed." },
+    { "name": "splat_synth", "description": "Write the sample scene or random test splats." },
+    { "name": "splat_worlds", "description": "World Labs world generation with a spend ledger; a dry run unless confirmed." },
+    { "name": "splat_library", "description": "List local splats and fetched worlds." },
+    { "name": "splat_prompts", "description": "Saved prompt library." },
+    { "name": "splat_settings", "description": "Read or change settings an agent may change." },
+    { "name": "splat_sharp", "description": "One photo to a splat with the separate program ml-sharp." },
+    { "name": "splat_mesh", "description": "Write a GLB box collider for a splat." },
+    { "name": "splat_recolor", "description": "Tint near-grey splats with a named recipe." },
+    { "name": "splat_recipe", "description": "Run a small offline demo recipe into a folder." },
+    { "name": "splat_trellis", "description": "One photo to a textured GLB with the separate program TRELLIS.2." },
+    { "name": "splat_export", "description": "Hand a splat and its collider to another program, such as Blender." },
+    { "name": "splat_paintings", "description": "List local paintings and plan a world from one." },
+    { "name": "splat_plex", "description": "Use a video from your own Plex server as training footage." },
+    { "name": "splat_llm_status", "description": "Which language model the chat uses, and whether it answers." },
+    { "name": "splat_llm_list_models", "description": "Models a provider offers right now." },
+    { "name": "splat_llm_select", "description": "Choose the provider and model." },
+    { "name": "splat_llm_evict", "description": "Unload Ollama models from the graphics card." },
+    { "name": "splat_llm_test", "description": "Send one short prompt to the selected model." },
+    { "name": "splat_diagnostics", "description": "One health report; online checks only when asked." },
+    { "name": "splat_board", "description": "Work board of training jobs, worlds and library items." },
+    { "name": "splat_hub", "description": "Start or check a local Godot hub project." },
+    { "name": "splat_serve", "description": "Local read-only file server on 127.0.0.1 for programs that load from a URL." }
   ]
 }

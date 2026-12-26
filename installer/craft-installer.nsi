@@ -1,5 +1,5 @@
 ; Craft app per-user installer (no admin rights, no UAC prompt).
-; VENDORED from mcp-central-docs\templates\craft-app (identical in every craft repo).
+; VENDORED from mcp-central-docs\templates\craft-app; here with an optional ICON_FILE.
 ; scripts\release.ps1 passes everything as defines:
 ;   PRODUCT_NAME (display), PRODUCT_ID (repo / data folder name), PRODUCT_VERSION, APP_EXE,
 ;   CLI_EXE (optional), BIN_DIR (cargo release dir), SRC_DIR (repo root), OUT_FILE, WEB_SITE.
@@ -40,6 +40,10 @@ SetCompressor /SOLID lzma
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "${OUT_FILE}"
+!ifdef ICON_FILE
+  Icon "${ICON_FILE}"
+  UninstallIcon "${ICON_FILE}"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_NAME}"
 InstallDirRegKey HKCU "${DIR_REGKEY}" ""
 ShowInstDetails show
@@ -58,19 +62,30 @@ Section "${PRODUCT_NAME}" SEC01
 !ifdef CLI_EXE
   File "${BIN_DIR}\${CLI_EXE}"
 !endif
+!ifdef ICON_FILE
+  File "/oname=app.ico" "${ICON_FILE}"
+!endif
   File /nonfatal "${SRC_DIR}\README.md"
   File /nonfatal "${SRC_DIR}\HELP.md"
   File /nonfatal "${SRC_DIR}\CHANGELOG.md"
 
   CreateDirectory "$SMPROGRAMS\${PRODUCT_NAME}"
+!ifdef ICON_FILE
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\app.ico"
+!else
   CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_EXE}"
+!endif
   CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\Uninstall ${PRODUCT_NAME}.lnk" "$INSTDIR\uninst.exe"
 
   WriteUninstaller "$INSTDIR\uninst.exe"
   WriteRegStr HKCU "${DIR_REGKEY}" "" "$INSTDIR\${APP_EXE}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "$(^Name)"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" "$INSTDIR\uninst.exe"
+!ifdef ICON_FILE
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\app.ico"
+!else
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
+!endif
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
   WriteRegStr HKCU "${UNINST_KEY}" "URLInfoAbout" "${WEB_SITE}"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "sandraschi"
@@ -86,6 +101,7 @@ Section Uninstall
 !ifdef CLI_EXE
   Delete "$INSTDIR\${CLI_EXE}"
 !endif
+  Delete "$INSTDIR\app.ico"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\HELP.md"
   Delete "$INSTDIR\CHANGELOG.md"

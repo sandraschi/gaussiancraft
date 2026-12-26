@@ -156,6 +156,7 @@ if (-not $SkipInstaller) {
     $defs = @('/DPRODUCT_NAME=splatcraft', "/DPRODUCT_ID=$RepoName", "/DPRODUCT_VERSION=$Version",
         "/DAPP_EXE=$(Split-Path -Leaf $app)", "/DCLI_EXE=$(Split-Path -Leaf $cli)",
         "/DBIN_DIR=$(Split-Path -Parent $app)", "/DSRC_DIR=$RepoRoot", "/DOUT_FILE=$setup",
+        "/DICON_FILE=$(Join-Path $RepoRoot 'assets\icon.ico')",
         '/DWEB_SITE=https://github.com/sandraschi/splatcraft')
     & $makensis /V2 @defs (Join-Path $RepoRoot 'installer\craft-installer.nsi'); Need $LASTEXITCODE 'makensis'
     if (-not (Test-Path $setup)) { Fail "makensis reported success but $setup is missing" }
