@@ -150,7 +150,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut MediaPanelState) -> MediaUiEvent {
     match state.tab {
         MediaTab::Paintings => {
             ui.small(
-                "Folder layout: <root>/<artist>/<title>.<jpg|png|webp> (or SPLATCRAFT_PAINTINGS_DIR).",
+                "Folder layout: <root>/<artist>/<title>.<jpg|png|webp> (or GAUSSIANCRAFT_PAINTINGS_DIR).",
             );
             ui.horizontal(|ui| {
                 let label = ui.label("root");
@@ -228,7 +228,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut MediaPanelState) -> MediaUiEvent {
             }
         }
         MediaTab::Plex => {
-            ui.small("Token: `splatcraft-cli secret set plex` or PLEX_TOKEN env var.");
+            ui.small("Token: `gaussiancraft-cli secret set plex` or PLEX_TOKEN env var.");
             ui.horizontal(|ui| {
                 let label = ui.label("url");
                 ui.text_edit_singleline(&mut state.plex_url)

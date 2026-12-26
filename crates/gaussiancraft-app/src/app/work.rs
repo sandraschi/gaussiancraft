@@ -5,9 +5,9 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use eframe::{egui, wgpu};
+use gaussiancraft_core::{dispatch, Error};
 use serde_json::{json, Value};
 use splat_view::{LiveScene, View};
-use splatcraft_core::{dispatch, Error};
 
 use super::SplatApp;
 
@@ -37,7 +37,7 @@ pub(super) struct Loading {
 type Gpu = (wgpu::Device, wgpu::Queue, wgpu::TextureFormat);
 
 fn load(path: &str, gpu: Option<Gpu>, tell: &mpsc::Sender<LoadStep>) -> Result<LiveScene, Error> {
-    let splats = splatcraft_core::load_splats(path)?;
+    let splats = gaussiancraft_core::load_splats(path)?;
     let (device, queue, format) =
         gpu.ok_or_else(|| Error::Unsupported("there is no graphics adapter to draw with".into()))?;
     let _ = tell.send(LoadStep::Stage("sending it to the graphics card"));
@@ -224,7 +224,7 @@ impl SplatApp {
         self.status_text = status;
     }
 
-    /// The answer to "may splatcraft download splat-transform?".
+    /// The answer to "may GaussianCraft download splat-transform?".
     pub(super) fn download_allowed(&mut self, yes: bool) {
         let Some(mut args) = self.ask_download.take() else {
             return;

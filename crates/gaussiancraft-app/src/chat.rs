@@ -1,13 +1,13 @@
 //! Chat dock (Window > Chat, Ctrl+J).
 //!
 //! The dock, the tool loop, the confirm cards and the model call come from the
-//! shared `craft_biz_ui::chat`. This file only says what splatcraft offers:
+//! shared `craft_biz_ui::chat`. This file only says what GaussianCraft offers:
 //! its tool table, its skill and what is open in the window. Every tool goes
-//! through `splatcraft_core::tools::call`, the same path the MCP server uses.
+//! through `gaussiancraft_core::tools::call`, the same path the MCP server uses.
 
 use craft_biz_ui::chat::{ChatHost, ToolJob, ToolSpec};
+use gaussiancraft_core::{dispatch, error_json, skills, tools};
 use serde_json::{json, Value};
-use splatcraft_core::{dispatch, error_json, skills, tools};
 
 /// Lives for one frame.
 pub struct SplatHost {
@@ -17,11 +17,11 @@ pub struct SplatHost {
 
 impl ChatHost for SplatHost {
     fn app_name(&self) -> String {
-        "SplatCraft".to_string()
+        "GaussianCraft".to_string()
     }
 
     fn app_id(&self) -> String {
-        "splatcraft".to_string()
+        "gaussiancraft".to_string()
     }
 
     fn skills(&self) -> Vec<(String, String)> {
@@ -119,12 +119,12 @@ mod tests {
 
     /// Real model, real tools. Uses the provider in ~/.craft/ai_config.json and
     /// sends nothing when that is a cloud one. Never allows a confirm card.
-    /// Run: `cargo test -p splatcraft live_local_model -- --ignored --nocapture`
+    /// Run: `cargo test -p gaussiancraft live_local_model -- --ignored --nocapture`
     #[test]
     #[ignore = "needs a local model (Ollama or LM Studio)"]
     fn live_local_model_reads_by_itself_and_waits_before_it_writes() {
         use craft_biz_ui::chat::{ChatEntry, ChatPanel};
-        let dir = std::env::temp_dir().join(format!("splatcraft-chat-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gaussiancraft-chat-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ply = dir.join("sample.ply").to_string_lossy().into_owned();
         dispatch("synth", &json!({"path": ply, "count": 1234})).unwrap();

@@ -154,7 +154,7 @@ mod tests {
     fn snapshot_help_exports_light() {
         use craft_biz_ui::skins::{self, SkinState};
         let mut skin = SkinState {
-            app: "splatcraft-test".to_string(),
+            app: "gaussiancraft-test".to_string(),
             ..SkinState::default()
         };
         skin.skin = skins::SkinId::DaylightStudio;

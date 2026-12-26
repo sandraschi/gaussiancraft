@@ -5,8 +5,8 @@
 use craft_biz_ui::kanban::{self, Card, Column, Event};
 use craft_biz_ui::theme::Tone;
 use eframe::egui;
+use gaussiancraft_core::{dispatch, error_json};
 use serde_json::{json, Value};
-use splatcraft_core::{dispatch, error_json};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 #[derive(Default)]

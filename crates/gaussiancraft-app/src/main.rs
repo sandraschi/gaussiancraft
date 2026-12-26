@@ -1,6 +1,6 @@
-//! splatcraft-app: L3 desktop host (eframe/egui) plus headless `--smoke`.
+//! gaussiancraft-app: L3 desktop host (eframe/egui) plus headless `--smoke`.
 //!
-//! The GUI calls `splatcraft_core::dispatch` in-process. No ports, no network.
+//! The GUI calls `gaussiancraft_core::dispatch` in-process. No ports, no network.
 #![forbid(unsafe_code)]
 // A desktop program: no console window beside it. Output still reaches a pipe or a file.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -84,11 +84,11 @@ fn shot_arg(args: &[String]) -> Result<Option<app::Shot>, String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("splatcraft {}", splatcraft_core::VERSION);
+        println!("gaussiancraft {}", gaussiancraft_core::VERSION);
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        eprintln!("usage: splatcraft [--smoke] [--open PATH | --sample] [--welcome] [--chat] [--screenshot PNG [--skin dark|light] [--view YAW,PITCH]]");
+        eprintln!("usage: gaussiancraft [--smoke] [--open PATH | --sample] [--welcome] [--chat] [--screenshot PNG [--skin dark|light] [--view YAW,PITCH]]");
         eprintln!("  --smoke           headless checks, exit 0 on success");
         eprintln!("  --open PATH       open a .ply, .spz or .splat file");
         eprintln!("  --sample          open the sample scene");
@@ -106,7 +106,7 @@ fn main() {
     let shot = match shot_arg(&args) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("[splatcraft] {e}");
+            eprintln!("[gaussiancraft] {e}");
             std::process::exit(2);
         }
     };
@@ -120,7 +120,7 @@ fn main() {
                 println!("smoke: PASS");
             }
             Err(e) => {
-                eprintln!("[splatcraft] smoke FAILED: {e}");
+                eprintln!("[gaussiancraft] smoke FAILED: {e}");
                 std::process::exit(1);
             }
         }
@@ -136,7 +136,7 @@ fn main() {
     let mut options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("SplatCraft")
+            .with_title("GaussianCraft")
             .with_icon(icon())
             .with_inner_size([1400.0, 900.0])
             .with_min_inner_size([820.0, 560.0]),
@@ -146,13 +146,13 @@ fn main() {
     // not wgpu's conservative defaults.
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(c) = &mut options.wgpu_options.wgpu_setup {
         c.device_descriptor = std::sync::Arc::new(|adapter| eframe::wgpu::DeviceDescriptor {
-            label: Some("splatcraft device"),
+            label: Some("gaussiancraft device"),
             required_limits: adapter.limits(),
             ..Default::default()
         });
     }
     let run = eframe::run_native(
-        "splatcraft",
+        "gaussiancraft",
         options,
         Box::new(
             move |cc| -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
@@ -161,18 +161,18 @@ fn main() {
         ),
     );
     if let Err(e) = run {
-        eprintln!("[splatcraft] failed to start: {e}");
+        eprintln!("[gaussiancraft] failed to start: {e}");
         std::process::exit(1);
     }
     if let Some(done) = shot_done {
         match done.lock().ok().and_then(|g| g.clone()) {
             Some(Ok(msg)) => println!("{msg}"),
             Some(Err(e)) => {
-                eprintln!("[splatcraft] screenshot failed: {e}");
+                eprintln!("[gaussiancraft] screenshot failed: {e}");
                 std::process::exit(1);
             }
             None => {
-                eprintln!("[splatcraft] screenshot failed: the window closed first");
+                eprintln!("[gaussiancraft] screenshot failed: the window closed first");
                 std::process::exit(1);
             }
         }

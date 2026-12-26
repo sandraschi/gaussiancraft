@@ -1,13 +1,13 @@
 //! The welcome screen, on the craft 3-3-1 pattern: one line that says what
-//! SplatCraft is, three cards that each do one thing, three pills that report
+//! GaussianCraft is, three cards that each do one thing, three pills that report
 //! what was found just now. Help > Welcome Screen brings it back.
 
 use std::sync::mpsc::{self, Receiver};
 
 use craft_biz_ui::skins::SkinPalette;
 use eframe::egui::{self, Color32, RichText, Stroke, Vec2};
+use gaussiancraft_core::dispatch;
 use serde_json::{json, Value};
-use splatcraft_core::dispatch;
 
 use super::{ActiveDialog, SplatApp};
 
@@ -36,7 +36,7 @@ pub(super) struct Welcome {
 
 /// Shown at start until its checkbox is cleared.
 pub(super) fn wanted() -> bool {
-    splatcraft_core::settings::load().show_welcome != Some(false)
+    gaussiancraft_core::settings::load().show_welcome != Some(false)
 }
 
 /// What a pill says, and whether the thing is there.
@@ -80,12 +80,12 @@ fn training(engines: Option<&Value>) -> Pill {
 }
 
 fn data_folder() -> Pill {
-    let written = splatcraft_core::datadir::data_dir()
+    let written = gaussiancraft_core::datadir::data_dir()
         .map_err(|e| e.to_string())
         .and_then(|dir| {
             let probe = dir.join(".write-test");
             std::fs::create_dir_all(&dir)
-                .and_then(|()| std::fs::write(&probe, "splatcraft"))
+                .and_then(|()| std::fs::write(&probe, "gaussiancraft"))
                 .and_then(|()| std::fs::remove_file(&probe))
                 .map_err(|e| format!("cannot write to {}: {e}", dir.display()))
         });
@@ -174,7 +174,7 @@ impl SplatApp {
                             if ui.button("Help").clicked() {
                                 picked = Some(Action::Help);
                             }
-                            let enter = RichText::new("Enter SplatCraft").strong();
+                            let enter = RichText::new("Enter GaussianCraft").strong();
                             if ui.button(enter).clicked() {
                                 picked = Some(Action::Close);
                             }
@@ -209,12 +209,12 @@ fn identity(ui: &mut egui::Ui, skin: &SkinPalette) {
         ui.add(
             egui::Image::from_texture(icon_texture(ui.ctx()))
                 .fit_to_exact_size(Vec2::splat(64.0))
-                .alt_text("SplatCraft icon"),
+                .alt_text("GaussianCraft icon"),
         );
         ui.add_space(12.0);
         ui.vertical(|ui| {
             ui.label(
-                RichText::new(format!("SplatCraft {}", splatcraft_core::VERSION))
+                RichText::new(format!("GaussianCraft {}", gaussiancraft_core::VERSION))
                     .size(26.0)
                     .color(skin.text_primary),
             );
@@ -231,7 +231,7 @@ fn identity(ui: &mut egui::Ui, skin: &SkinPalette) {
 
 /// The app icon as a texture, made once per window.
 fn icon_texture(ctx: &egui::Context) -> egui::load::SizedTexture {
-    let id = egui::Id::unique("splatcraft_icon");
+    let id = egui::Id::unique("gaussiancraft_icon");
     let known: Option<egui::TextureHandle> = ctx.data(|d| d.get_temp(id));
     let texture = known.unwrap_or_else(|| {
         let icon = crate::icon();
@@ -399,11 +399,11 @@ mod tests {
         let mut h = harness(500.0, 360.0);
         h.state_mut().welcome.start();
         h.run_steps(3);
-        h.get_by_label("Enter SplatCraft").scroll_to_me();
+        h.get_by_label("Enter GaussianCraft").scroll_to_me();
         h.run_steps(10);
-        let button = h.get_by_label("Enter SplatCraft").rect();
+        let button = h.get_by_label("Enter GaussianCraft").rect();
         assert!(h.ctx.content_rect().contains_rect(button), "{button:?}");
-        h.get_by_label("Enter SplatCraft").click();
+        h.get_by_label("Enter GaussianCraft").click();
         h.run_steps(2);
         assert!(!h.state().welcome.open);
     }

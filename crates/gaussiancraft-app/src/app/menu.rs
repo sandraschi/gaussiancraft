@@ -452,7 +452,7 @@ impl SplatApp {
             ui.close();
         }
         ui.separator();
-        if ui.button("About SplatCraft").clicked() {
+        if ui.button("About GaussianCraft").clicked() {
             self.active_dialog = Some(ActiveDialog::About);
             ui.close();
         }
