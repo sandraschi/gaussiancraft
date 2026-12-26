@@ -33,7 +33,7 @@ pub fn find_godot() -> Option<PathBuf> {
     ) {
         return Some(p);
     }
-    if std::env::var_os("GAUSSIANCRAFT_GODOT").is_some_and(|v| !v.is_empty()) {
+    if crate::env_var("GAUSSIANCRAFT_GODOT").is_some() {
         return None;
     }
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
@@ -45,9 +45,8 @@ pub fn find_godot() -> Option<PathBuf> {
 fn project(args: &Value) -> Result<PathBuf> {
     let raw = match opt_str(args, "project")? {
         Some(r) => r.to_string(),
-        None => std::env::var("GAUSSIANCRAFT_HUB_PROJECT")
-            .ok()
-            .filter(|s| !s.is_empty())
+        None => crate::env_var("GAUSSIANCRAFT_HUB_PROJECT")
+            .and_then(|s| s.into_string().ok())
             .ok_or_else(|| {
                 Error::Invalid(
                     "give project (the marble-adventure Godot folder) or set GAUSSIANCRAFT_HUB_PROJECT"

@@ -107,7 +107,7 @@ pub fn status() -> Value {
         "version": crate::VERSION,
         "ops": crate::OPS,
         "formats": {"read": ["ply", "spz (v2, v3, v4)", "splat"], "write": ["ply", "spz (v3, v4)", "splat"]},
-        "root": std::env::var("GAUSSIANCRAFT_ROOT").ok(),
+        "root": crate::env_var("GAUSSIANCRAFT_ROOT").map(|r| r.to_string_lossy().into_owned()),
         "data_dir": match &data {
             Ok(d) => json!(d.to_string_lossy()),
             Err(e) => json!({"error": e.to_string()}),

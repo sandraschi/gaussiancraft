@@ -46,6 +46,7 @@ pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub use error::{error_json, Error, Result};
 pub use splat_formats::Splats;
+pub use splat_train::locate::env_var;
 
 /// Load a splat file for in-process viewers (honours `GAUSSIANCRAFT_ROOT`).
 pub fn load_splats(path: &str) -> Result<Splats> {

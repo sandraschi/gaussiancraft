@@ -19,6 +19,16 @@ fn exts() -> Vec<String> {
     }
 }
 
+/// A setting from the environment, `None` when empty. A `GAUSSIANCRAFT_*` name
+/// that is not set falls back to the `SPLATCRAFT_*` name of earlier versions.
+pub fn env_var(name: &str) -> Option<std::ffi::OsString> {
+    let get = |n: &str| std::env::var_os(n).filter(|v| !v.is_empty());
+    get(name).or_else(|| {
+        let rest = name.strip_prefix("GAUSSIANCRAFT_")?;
+        get(&format!("SPLATCRAFT_{rest}"))
+    })
+}
+
 fn is_file(p: &Path) -> bool {
     std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false)
 }
@@ -69,7 +79,7 @@ fn in_tools(tools: &Path, names: &[&str]) -> Option<PathBuf> {
 /// Locate a tool. A set-but-wrong override yields `None` on purpose: the
 /// caller asked for a specific file, so falling back would hide the mistake.
 pub fn locate(env_var: &str, names: &[&str], tools: Option<&Path>) -> Option<PathBuf> {
-    if let Some(v) = std::env::var_os(env_var).filter(|v| !v.is_empty()) {
+    if let Some(v) = self::env_var(env_var) {
         let p = PathBuf::from(v);
         return is_file(&p).then_some(p);
     }

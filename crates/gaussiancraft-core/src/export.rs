@@ -71,7 +71,7 @@ pub fn find_blender() -> Option<PathBuf> {
     ) {
         return Some(p);
     }
-    if std::env::var_os("GAUSSIANCRAFT_BLENDER").is_some_and(|v| !v.is_empty()) {
+    if crate::env_var("GAUSSIANCRAFT_BLENDER").is_some() {
         return None;
     }
     let base = PathBuf::from(std::env::var_os("ProgramFiles")?).join("Blender Foundation");

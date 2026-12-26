@@ -274,17 +274,15 @@ pub fn resolve(raw: &str) -> Result<PathBuf> {
     if let Some(r) = roots() {
         return r.allow(&p, false);
     }
-    if let Ok(root) = std::env::var("GAUSSIANCRAFT_ROOT") {
-        if !root.is_empty() {
-            let root = PathBuf::from(root);
-            let full = if p.is_absolute() { p } else { root.join(p) };
-            if !within(&root, &full) {
-                return Err(Error::Outside(format!(
-                    "path '{raw}' is outside GAUSSIANCRAFT_ROOT"
-                )));
-            }
-            return Ok(normalize(&full));
+    if let Some(root) = crate::env_var("GAUSSIANCRAFT_ROOT") {
+        let root = PathBuf::from(root);
+        let full = if p.is_absolute() { p } else { root.join(p) };
+        if !within(&root, &full) {
+            return Err(Error::Outside(format!(
+                "path '{raw}' is outside GAUSSIANCRAFT_ROOT"
+            )));
         }
+        return Ok(normalize(&full));
     }
     Ok(p)
 }

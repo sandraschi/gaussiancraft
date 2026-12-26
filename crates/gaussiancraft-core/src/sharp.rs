@@ -29,7 +29,7 @@ fn image_ok(path: &Path) -> bool {
 }
 
 fn find_sharp() -> Result<PathBuf> {
-    if let Some(raw) = std::env::var_os("GAUSSIANCRAFT_SHARP").filter(|v| !v.is_empty()) {
+    if let Some(raw) = crate::env_var("GAUSSIANCRAFT_SHARP") {
         let p = PathBuf::from(&raw);
         if p.is_file() {
             return Ok(p);

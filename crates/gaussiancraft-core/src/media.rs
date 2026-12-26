@@ -46,9 +46,8 @@ fn uint(args: &Value, k: &str, default: u64) -> Result<u64> {
 fn paintings_root(args: &Value) -> Result<PathBuf> {
     let raw = match opt_str(args, "root")? {
         Some(r) => r.to_string(),
-        None => std::env::var("GAUSSIANCRAFT_PAINTINGS_DIR")
-            .ok()
-            .filter(|s| !s.is_empty())
+        None => crate::env_var("GAUSSIANCRAFT_PAINTINGS_DIR")
+            .and_then(|s| s.into_string().ok())
             .ok_or_else(|| {
                 Error::Invalid(
                     "give root (the paintings folder, one subfolder per artist) or set \

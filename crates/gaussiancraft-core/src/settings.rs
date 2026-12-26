@@ -81,8 +81,8 @@ pub fn save(s: &Settings) -> Result<PathBuf> {
 
 /// Effective Marble spend cap and where it came from (`env`, `settings`, `default`).
 pub fn effective_marble_cap() -> (u64, &'static str) {
-    if let Ok(raw) = std::env::var("GAUSSIANCRAFT_MARBLE_CAP") {
-        if let Ok(v) = raw.trim().parse::<u64>() {
+    if let Some(raw) = crate::env_var("GAUSSIANCRAFT_MARBLE_CAP") {
+        if let Ok(v) = raw.to_string_lossy().trim().parse::<u64>() {
             return (v, "env");
         }
     }
@@ -94,7 +94,8 @@ pub fn effective_marble_cap() -> (u64, &'static str) {
 
 /// Effective external tools directory and where it came from (`env`, `settings`, `default`, `none`).
 pub fn effective_tools_dir() -> (Option<PathBuf>, &'static str) {
-    if let Ok(raw) = std::env::var("GAUSSIANCRAFT_TOOLS") {
+    if let Some(raw) = crate::env_var("GAUSSIANCRAFT_TOOLS") {
+        let raw = raw.to_string_lossy();
         let t = raw.trim();
         if !t.is_empty() {
             return (Some(PathBuf::from(t)), "env");

@@ -206,8 +206,7 @@ fn port_open(port: u16) -> bool {
 
 /// Overte install folder: `GAUSSIANCRAFT_OVERTE_DIR`, else `Program Files\Overte`.
 fn overte_dir() -> Option<std::path::PathBuf> {
-    let dir = std::env::var_os("GAUSSIANCRAFT_OVERTE_DIR")
-        .filter(|v| !v.is_empty())
+    let dir = crate::env_var("GAUSSIANCRAFT_OVERTE_DIR")
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("ProgramFiles").map(|p| Path::new(&p).join("Overte")))?;
     dir.join("domain-server.exe").is_file().then_some(dir)
