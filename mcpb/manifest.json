@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.2",
-  "name": "splatcraft",
-  "display_name": "SplatCraft",
+  "name": "gaussiancraft",
+  "display_name": "GaussianCraft",
   "version": "__VERSION__",
   "description": "Inspect, convert, edit, merge and render Gaussian splat files (.ply, .spz, .splat) in the two folders you choose. Making new splats needs separate programs or a World Labs account.",
   "author": {
@@ -10,14 +10,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/sandraschi/splatcraft"
+    "url": "https://github.com/sandraschi/gaussiancraft"
   },
   "license": "MIT OR Apache-2.0",
   "server": {
     "type": "binary",
-    "entry_point": "splatcraft-cli.exe",
+    "entry_point": "gaussiancraft-cli.exe",
     "mcp_config": {
-      "command": "${__dirname}/splatcraft-cli.exe",
+      "command": "${__dirname}/gaussiancraft-cli.exe",
       "args": [
         "mcp",
         "--automation-read-root",
@@ -30,13 +30,13 @@
   "user_config": {
     "read_root": {
       "type": "directory",
-      "title": "Folder SplatCraft may read",
+      "title": "Folder GaussianCraft may read",
       "description": "Splats, photos and videos the agent may open. The write folder is readable too. Nothing outside is opened, also not through links.",
       "required": true
     },
     "write_root": {
       "type": "directory",
-      "title": "Folder SplatCraft may write",
+      "title": "Folder GaussianCraft may write",
       "description": "Where converted, edited, rendered and trained files may be written. Nothing outside is written.",
       "required": true
     }

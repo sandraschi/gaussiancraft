@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    splatcraft release: gates, release build, version check, smoke, exes + per-user NSIS
+    GaussianCraft release: gates, release build, version check, smoke, exes + per-user NSIS
     installer + launcher zip + mcpb bundle, checksums.
 
 .DESCRIPTION
@@ -45,9 +45,11 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
     if ($env:PSModulePath -notlike "$ownModules*") { $env:PSModulePath = "$ownModules;$env:PSModulePath" }
 }
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$RepoName = Split-Path -Leaf $RepoRoot
 $Dist = Join-Path $RepoRoot 'dist'
 . (Join-Path $PSScriptRoot 'craft-common.ps1')
+# Names come from craft.config.psd1; the name of this folder does not matter.
+$craft = Get-CraftConfig $RepoRoot
+$RepoName = $craft.Name
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 function Write-Phase { param([string]$m) Write-Host ''; Write-Host "=== $m ===" -ForegroundColor Cyan }
@@ -114,20 +116,20 @@ if (-not $SkipGates) {
 Write-Phase 'Phase 2: release build and smoke'
 cargo build --release --workspace; Need $LASTEXITCODE 'release build'
 $binDir = Join-Path (Get-CraftTargetDir -RepoRoot $RepoRoot) 'release'
-$app = Join-Path $binDir 'splatcraft.exe'
-$cli = Join-Path $binDir 'splatcraft-cli.exe'
+$app = Join-Path $binDir 'gaussiancraft.exe'
+$cli = Join-Path $binDir 'gaussiancraft-cli.exe'
 foreach ($f in $app, $cli) { if (-not (Test-Path $f)) { Fail "missing build output: $f" } }
 foreach ($f in $app, $cli) { Assert-ProgramVersion $f $Version }
 # Piped, so PowerShell waits for the window program too.
-& $app --smoke | Out-Host; Need $LASTEXITCODE 'splatcraft --smoke'
-& $cli status | Out-Null; Need $LASTEXITCODE 'splatcraft-cli status'
+& $app --smoke | Out-Host; Need $LASTEXITCODE 'gaussiancraft --smoke'
+& $cli status | Out-Null; Need $LASTEXITCODE 'gaussiancraft-cli status'
 $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"release-smoke","version":"0"}}}'
 # An agent start needs its two folders (Craft rule 18): without them it must refuse.
 $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
 $init | & $cli mcp 2>$null | Out-Null; $bare = $LASTEXITCODE
 $ErrorActionPreference = $prevEap
-if ($bare -eq 0) { Fail 'splatcraft-cli mcp started without its folders' }
-$smokeRoot = Join-Path ([IO.Path]::GetTempPath()) "splatcraft-release-smoke-$([guid]::NewGuid().ToString('N'))"
+if ($bare -eq 0) { Fail 'gaussiancraft-cli mcp started without its folders' }
+$smokeRoot = Join-Path ([IO.Path]::GetTempPath()) "gaussiancraft-release-smoke-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force $smokeRoot | Out-Null
 $resp = $init | & $cli mcp --automation-read-root $smokeRoot --automation-write-root $smokeRoot | Select-Object -First 1
 Remove-Item $smokeRoot -Recurse -Force -ErrorAction SilentlyContinue
@@ -139,7 +141,7 @@ Write-Phase 'Phase 3: artifacts'
 if (Test-Path $Dist) { Remove-Item $Dist -Recurse -Force }
 New-Item -ItemType Directory -Force $Dist | Out-Null
 # Executables ship as plain release assets under stable names (no zip), so
-# releases/latest/download/splatcraft-cli.exe is a fixed URL and MCP configs need no version.
+# releases/latest/download/gaussiancraft-cli.exe is a fixed URL and MCP configs need no version.
 $assets = @()
 foreach ($f in $app, $cli) {
     $dst = Join-Path $Dist (Split-Path -Leaf $f)
@@ -153,11 +155,11 @@ if (-not $SkipInstaller) {
     $makensis = @('C:\Program Files (x86)\NSIS\makensis.exe', 'C:\Program Files\NSIS\makensis.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $makensis) { Fail 'makensis not found (install NSIS or pass -SkipInstaller)' }
     $setup = Join-Path $Dist "$RepoName-$Version-setup.exe"
-    $defs = @('/DPRODUCT_NAME=splatcraft', "/DPRODUCT_ID=$RepoName", "/DPRODUCT_VERSION=$Version",
+    $defs = @("/DPRODUCT_NAME=$($craft.Display)", "/DPRODUCT_ID=$RepoName", "/DPRODUCT_VERSION=$Version",
         "/DAPP_EXE=$(Split-Path -Leaf $app)", "/DCLI_EXE=$(Split-Path -Leaf $cli)",
         "/DBIN_DIR=$(Split-Path -Parent $app)", "/DSRC_DIR=$RepoRoot", "/DOUT_FILE=$setup",
         "/DICON_FILE=$(Join-Path $RepoRoot 'assets\icon.ico')",
-        '/DWEB_SITE=https://github.com/sandraschi/splatcraft')
+        "/DWEB_SITE=$($craft.Repository)")
     & $makensis /V2 @defs (Join-Path $RepoRoot 'installer\craft-installer.nsi'); Need $LASTEXITCODE 'makensis'
     if (-not (Test-Path $setup)) { Fail "makensis reported success but $setup is missing" }
     Write-Ok "installer: $(Split-Path -Leaf $setup), $([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB"
@@ -206,9 +208,9 @@ if ($Publish) {
     Write-Phase "Phase 4: publish $Tag"
     git tag $Tag; Need $LASTEXITCODE 'git tag'
     git push origin $Tag; Need $LASTEXITCODE 'git push tag'
-    gh release create $Tag --title "$RepoName $Tag" --notes-file (Join-Path $RepoRoot 'CHANGELOG_LATEST.md'); Need $LASTEXITCODE 'gh release create'
+    gh release create $Tag --title "$($craft.Display) $Tag" --notes-file (Join-Path $RepoRoot 'CHANGELOG_LATEST.md'); Need $LASTEXITCODE 'gh release create'
     foreach ($a in $assets) { gh release upload $Tag $a --clobber; Need $LASTEXITCODE "upload $(Split-Path -Leaf $a)" }
-    Write-Ok "https://github.com/sandraschi/$RepoName/releases/tag/$Tag"
+    Write-Ok "$($craft.Repository)/releases/tag/$Tag"
 } else {
     Write-Phase 'Done (not published)'
     Write-Info "Artifacts are in $Dist. Re-run with -Publish to tag, push and upload."

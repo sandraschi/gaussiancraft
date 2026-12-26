@@ -3,13 +3,13 @@
 # edit freely, sync never overwrites it. Standard: standards\rust-artcraft\CRAFT_START_AND_RELEASE.md
 # Smoke arguments: {db} becomes a throwaway database path. Empty list = no such smoke.
 @{
-    Name        = 'splatcraft'
-    Display     = 'SplatCraft'
-    AppPackage  = 'splatcraft'
-    AppBin      = 'splatcraft'
+    Name        = 'gaussiancraft'
+    Display     = 'GaussianCraft'
+    AppPackage  = 'gaussiancraft'
+    AppBin      = 'gaussiancraft'
     AppSmoke    = @('--smoke')
-    CliPackage  = 'splatcraft-mcp'
-    CliBin      = 'splatcraft-cli'
+    CliPackage  = 'gaussiancraft-mcp'
+    CliBin      = 'gaussiancraft-cli'
     CliSmoke    = @('status')
     # The MCP server refuses to start without its two folders (Craft rule 18):
     # mcp --automation-read-root <folder> --automation-write-root <folder>.

@@ -1,6 +1,6 @@
 set windows-shell := ["powershell.exe", "-NoProfile", "-Command"]
 
-# splatcraft automation (Pure-Rust ArtCraft pattern)
+# GaussianCraft automation (Pure-Rust ArtCraft pattern)
 
 default:
     @just --list
@@ -23,11 +23,11 @@ ci: fmt-check check test
 # MCP stdio server (a client normally starts this; useful for a manual probe).
 # Both folders must exist: agents read inside either and write only inside `write`.
 run-mcp read write:
-    $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"; cargo run -q -p splatcraft-mcp -- mcp --automation-read-root "{{read}}" --automation-write-root "{{write}}"
+    $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"; cargo run -q -p gaussiancraft-mcp -- mcp --automation-read-root "{{read}}" --automation-write-root "{{write}}"
 
 # CLI smoke: status then engine probe
 run-cli:
-    $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"; cargo run -q -p splatcraft-mcp -- status; cargo run -q -p splatcraft-mcp -- engines
+    $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"; cargo run -q -p gaussiancraft-mcp -- status; cargo run -q -p gaussiancraft-mcp -- engines
 
 # Production build
 build-release:

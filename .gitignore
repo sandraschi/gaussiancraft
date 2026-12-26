@@ -2,6 +2,7 @@
 **/*.rs.bk
 *.bak
 *.bak.*
+*.gaussiancraft-tmp
 *.splatcraft-tmp
 outbox/
 data/
