@@ -1,18 +1,20 @@
-# splatcraft
+# GaussianCraft
+
+Formerly SplatCraft.
 
 **View and edit Gaussian splats on your own PC.** Open PLY, SPZ and SPLAT files, look around, crop, clean up, merge, convert, and save pictures, also with a transparent background.
 
-Making a *new* splat from photos, video or text is not built in: SplatCraft plans and runs separate programs for it (FFmpeg, COLMAP, Brush, ml-sharp, TRELLIS.2, which you install yourself) or sends the job to World Labs, a paid online service. No full training run has been completed with it yet.
+Making a *new* splat from photos, video or text is not built in: GaussianCraft plans and runs separate programs for it (FFmpeg, COLMAP, Brush, ml-sharp, TRELLIS.2, which you install yourself) or sends the job to World Labs, a paid online service. No full training run has been completed with it yet.
 
-**[Download for Windows](https://github.com/sandraschi/splatcraft/releases/latest)** (free, open source, no account; the `setup.exe` needs no admin rights)
+**[Download for Windows](https://github.com/sandraschi/gaussiancraft/releases/latest)** (free, open source, no account; the `setup.exe` needs no admin rights)
 
-![SplatCraft window with the sample scene: a striped lighthouse on a green island, made of splats](docs/images/sample.png)
+![GaussianCraft window with the sample scene: a striped lighthouse on a green island, made of splats](docs/images/sample.png)
 
-*The sample scene. It is drawn by SplatCraft's own code and opens with one click from the welcome screen.*
+*The sample scene. It is drawn by GaussianCraft's own code and opens with one click from the welcome screen.*
 
-![splatcraft window with a photorealistic potted plant made of 113,648 splats, tools on the left, inspector on the right](docs/images/app-dark.png)
+![GaussianCraft window with a photorealistic potted plant made of 113,648 splats, tools on the left, inspector on the right](docs/images/app-dark.png)
 
-*Houseplant capture by Marcel Padilla (CC-BY-4.0), opened in splatcraft.*
+*Houseplant capture by Marcel Padilla (CC-BY-4.0), opened in gaussiancraft.*
 
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)
 ![Rust 1.90+](https://img.shields.io/badge/rust-1.90%2B-orange?logo=rust)
@@ -25,7 +27,7 @@ Pure-Rust toolkit for Gaussian splats, built on the ArtCraft 3-tier pattern.
 
 ## Install
 
-Tell Claude, Cursor, Antigravity, or OpenCode: **Install splatcraft from github sandraschi.**
+Tell Claude, Cursor, Antigravity, or OpenCode: **Install GaussianCraft from github sandraschi.**
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1
@@ -37,7 +39,7 @@ More paths: [INSTALL.md](INSTALL.md).
 
 Other ways, all detailed in [INSTALL.md](INSTALL.md): prebuilt zip, MCPB bundle for Claude
 Desktop, build from source, manual MCP config. mcpb is not Python-only; its manifest supports
-`binary` servers and splatcraft's bundle wraps the Rust `splatcraft-cli.exe` (validated and
+`binary` servers and GaussianCraft's bundle wraps the Rust `gaussiancraft-cli.exe` (validated and
 packed, not yet install-tested in Claude Desktop). Training additionally needs ffmpeg, COLMAP
 and Brush, which are not bundled.
 
@@ -67,7 +69,7 @@ nothing else is claimed:
   scan trained on this machine.
 
   The live window with the same capture, dark and light skin (taken with
-  `splatcraft --open plant.ply --screenshot out.png --skin dark|light --view 18,-8`):
+  `gaussiancraft --open plant.ply --screenshot out.png --skin dark|light --view 18,-8`):
   [`docs/images/app-dark.png`](docs/images/app-dark.png),
   [`docs/images/app-light.png`](docs/images/app-light.png).
 - `worlds`: World Labs Marble client (absorbs worldlabs-mcp): `ledger`, `credits`, `generate`,
@@ -82,7 +84,7 @@ nothing else is claimed:
 - `recolor`: tints near-grey splats with `pastoral`, `cyberpunk`, or `ova` and writes a
   texturecraft bridge JSON beside the output. Saturated splats are unchanged.
 - `recipe`: offline democraft runs `info`, `convert`, `collider`, and `recolor`.
-- `trellis`: one object photo to a TRELLIS.2 textured GLB (`plan` is dry, `start` is a detached job). Resolution 512, 1024, or 1536. This is a mesh, not a splat, so the viewport does not open it. The official model install is Linux with a 24GB NVIDIA GPU. `SPLATCRAFT_TRELLIS2` can point at another runner with the same arguments. fal.ai is not used.
+- `trellis`: one object photo to a TRELLIS.2 textured GLB (`plan` is dry, `start` is a detached job). Resolution 512, 1024, or 1536. This is a mesh, not a splat, so the viewport does not open it. The official model install is Linux with a 24GB NVIDIA GPU. `GAUSSIANCRAFT_TRELLIS2` can point at another runner with the same arguments. fal.ai is not used.
 - Desktop app: open and save with the system dialogs or drop files on the window, drag to orbit,
   wheel to zoom, double-click to reset. Large files load in the background. It draws through an egui-wgpu paint callback using the same
   `LiveScene` code as the headless `render`. Its pictures were
@@ -91,11 +93,11 @@ nothing else is claimed:
 
 Spend guard for `worlds`: `generate` is a dry run unless `confirm_spend` is true. Each
 confirmed submit (about 1500 API credits for `marble-1.1`) is appended to
-`marble-ledger.jsonl` in the data folder (`SPLATCRAFT_DATA`, default `%LOCALAPPDATA%\splatcraft`) only after the POST
-succeeds. A cumulative cap (`SPLATCRAFT_MARBLE_CAP`, default 4500) refuses further submits;
+`marble-ledger.jsonl` in the data folder (`GAUSSIANCRAFT_DATA`, default `%LOCALAPPDATA%\gaussiancraft`) only after the POST
+succeeds. A cumulative cap (`GAUSSIANCRAFT_MARBLE_CAP`, default 4500) refuses further submits;
 a per-call `max_credits` can lower it but never raise it. The key comes from
 `WORLDLABS_API_KEY` or, if that is unset, from the Windows Credential Manager (store it with
-`splatcraft-cli secret set worlds`, which prompts with hidden input). `secret status` shows
+`gaussiancraft-cli secret set worlds`, which prompts with hidden input). `secret status` shows
 whether a key is set and where from, never the value. There is no MCP tool or bus op that can
 read or write secrets, and the key is never returned or logged. See docs/SECRETS_STANDARD.md. API credits are separate from the
 marble.worldlabs.ai web credits (check platform.worldlabs.ai).
@@ -111,7 +113,7 @@ Nerfstudio (Python) and splat-transform are only detected, never required.
   `max_splats` (2000000), `sh_degree` (3), `quality` ("medium").
 - Flags are discovered from each tool's `--help` and only seen flags are emitted, so Brush
   builds with `--total-steps` (v0.3.x) and newer ones with `--total-train-iters` both plan.
-- `start` spawns a detached supervisor (`splatcraft-cli job-run`) that runs the stages with no
+- `start` spawns a detached supervisor (`gaussiancraft-cli job-run`) that runs the stages with no
   shell, per-stage timeouts, a heartbeat every 5 s and a cancel marker. Jobs survive the
   caller exiting. A job whose heartbeat is stale for 45 s reports `lost`; one still queued
   after 60 s reports `not_started`.
@@ -122,11 +124,11 @@ Nerfstudio (Python) and splat-transform are only detected, never required.
   4.2.1 resolves correctly. Orbit footage of a real object is needed; generated or animated
   clips will most likely fail at the COLMAP sparse-model check. Brush wants VRAM headroom.
 
-Where the tools are found (first hit wins): env override `SPLATCRAFT_BRUSH`, `_NS_TRAIN`,
+Where the tools are found (first hit wins): env override `GAUSSIANCRAFT_BRUSH`, `_NS_TRAIN`,
 `_COLMAP`, `_FFMPEG`, `_FFPROBE`, `_SPLAT_TRANSFORM`, `_BUNX` (a set but wrong override means
-"not found", no fallback), then PATH, then the tools dir `SPLATCRAFT_TOOLS` (default
+"not found", no fallback), then PATH, then the tools dir `GAUSSIANCRAFT_TOOLS` (default
 `tools` beside the program; `<tool>/bin` then `<tool>`), which can also be set in Settings.
-`SPLATCRAFT_CLI` overrides the supervisor binary.
+`GAUSSIANCRAFT_CLI` overrides the supervisor binary.
 
 `mesh` writes a GLB box collider from the finite positions in a splat file. `recolor`
 tints near-grey splats with `pastoral`, `cyberpunk`, or `ova` and writes a texturecraft
@@ -137,22 +139,22 @@ democraft runs. SH rotation is still not built. See the plan below.
 
 ```
 just ci                                   # fmt, clippy, tests
-cargo run -p splatcraft-mcp -- inspect --path scene.ply
-cargo run -p splatcraft-mcp -- convert --input scene.ply --output scene.spz
-cargo run -p splatcraft-mcp -- engines
-cargo run -p splatcraft-mcp -- edit --input a.ply --output b.spz --steps "@steps.json"
-cargo run -p splatcraft-mcp -- merge --inputs a.ply b.spz --output m.ply
-cargo run -p splatcraft-mcp -- render --input a.ply --output a.png --yaw-deg 30
-cargo run -p splatcraft-mcp -- worlds --args "@dry.json"   # {"action":"generate","prompt":"...","...":"..."} is a dry run
-cargo run -p splatcraft-mcp -- mesh --input a.ply --output a.glb
-cargo run -p splatcraft-mcp -- recolor --input a.ply --output tinted.ply --recipe pastoral
-cargo run -p splatcraft-mcp -- recipe collider --out ./out
-cargo run -p splatcraft-mcp -- train --args "@plan.json"   # {"action":"plan","video":"clip.mp4","output":"out.ply"}
-cargo run -p splatcraft-mcp -- trellis --args "@photo.json" # {"action":"plan","image":"object.png","resolution":512}
-cargo run -p splatcraft-mcp -- synth --scene lighthouse --path sample.spz
-cargo run -p splatcraft-mcp -- render --input sample.spz --output a.png --pitch-deg -18 --transparent
-cargo run -p splatcraft-mcp -- mcp --automation-read-root in --automation-write-root out  # MCP stdio server
-cargo run -p splatcraft --bin splatcraft  # desktop host
+cargo run -p gaussiancraft-mcp -- inspect --path scene.ply
+cargo run -p gaussiancraft-mcp -- convert --input scene.ply --output scene.spz
+cargo run -p gaussiancraft-mcp -- engines
+cargo run -p gaussiancraft-mcp -- edit --input a.ply --output b.spz --steps "@steps.json"
+cargo run -p gaussiancraft-mcp -- merge --inputs a.ply b.spz --output m.ply
+cargo run -p gaussiancraft-mcp -- render --input a.ply --output a.png --yaw-deg 30
+cargo run -p gaussiancraft-mcp -- worlds --args "@dry.json"   # {"action":"generate","prompt":"...","...":"..."} is a dry run
+cargo run -p gaussiancraft-mcp -- mesh --input a.ply --output a.glb
+cargo run -p gaussiancraft-mcp -- recolor --input a.ply --output tinted.ply --recipe pastoral
+cargo run -p gaussiancraft-mcp -- recipe collider --out ./out
+cargo run -p gaussiancraft-mcp -- train --args "@plan.json"   # {"action":"plan","video":"clip.mp4","output":"out.ply"}
+cargo run -p gaussiancraft-mcp -- trellis --args "@photo.json" # {"action":"plan","image":"object.png","resolution":512}
+cargo run -p gaussiancraft-mcp -- synth --scene lighthouse --path sample.spz
+cargo run -p gaussiancraft-mcp -- render --input sample.spz --output a.png --pitch-deg -18 --transparent
+cargo run -p gaussiancraft-mcp -- mcp --automation-read-root in --automation-write-root out  # MCP stdio server
+cargo run -p gaussiancraft --bin gaussiancraft  # desktop host
 ```
 
 `--steps` and `--args` take inline JSON or `@file.json` (use the file form in PowerShell,
@@ -162,16 +164,20 @@ MCP tools: `splat_inspect`, `splat_convert`, `splat_edit`, `splat_merge`, `splat
 `splat_worlds`, `splat_train`, `splat_engine_status`, `splat_mesh`, `splat_recolor`,
 `splat_recipe`, `splat_trellis`, `splat_synth` and 16 more.
 The server does not start without its two folders. An agent reads only inside them and writes only
-inside the write folder, also when a link points elsewhere. `SPLATCRAFT_ROOT` confines the command
+inside the write folder, also when a link points elsewhere. `GAUSSIANCRAFT_ROOT` confines the command
 line in the same way.
 
 ## Your data
 
-Settings, jobs, fetched worlds and the spend ledger are kept in `%LOCALAPPDATA%\splatcraft`
-(Linux `~/.local/share/splatcraft`, macOS `~/Library/Application Support/splatcraft`).
-Up to 0.4.0 it was a `data` folder beside the program or the current folder. When SplatCraft finds
+Settings, jobs, fetched worlds and the spend ledger are kept in `%LOCALAPPDATA%\gaussiancraft`
+(Linux `~/.local/share/gaussiancraft`, macOS `~/Library/Application Support/gaussiancraft`).
+Up to 0.4.0 it was a `data` folder beside the program or the current folder. When GaussianCraft finds
 such a folder and the new place is empty, it goes on using the old one; nothing is moved or deleted.
 Uninstalling leaves your data in place.
+
+If you used SplatCraft, its data folder goes on being used, stored keys are found, `SPLATCRAFT_*` variables still
+work, and your colour scheme is copied over. The new program is installed beside the old one; see
+[INSTALL.md](INSTALL.md#if-you-used-splatcraft).
 
 ## Plan (one row is about an hour of agent work)
 

@@ -1,4 +1,4 @@
-# Storytold Beta Readiness TODO - SplatCraft
+# Storytold Beta Readiness TODO - GaussianCraft
 
 **Target:** https://getartcraft.com/beta (four fields: app name, email, repo, description)
 **First audited:** 2026-11-21 (11.5k LOC, 128 tests). **State below:** 2026-12-26, version 0.5.0.
@@ -16,64 +16,38 @@
   - an agent cannot leave its two folders through links or special names;
   - our own `.splat` reader and writer, pictures with a transparent background, an app icon.
 - **Still open:**
-  - the name (see "The name" below), push, release and Submit (Sandra);
+  - **first: rename the GitHub repository before publishing** (`sandraschi/splatcraft` to `gaussiancraft`; Sandra).
+    Every address in the texts, the manifest and the installer is the new one already. Then set the git remote;
+  - push, release and Submit (Sandra);
+  - other repositories and MCP client configurations that name the old program;
   - a first full local training run;
   - a PC without the development tools, a screen reader check, the window on Linux and macOS;
   - packages for macOS; the Linux package is built by hand with `scripts/package-linux.sh`.
 
 ---
 
-## The request (ready to paste once the name is decided and 0.5.0 is released)
+## The request (ready to paste once the repository is renamed and 0.5.0 is released)
 
-**App name:** SplatCraft
+**App name:** GaussianCraft
 
 **Email:** (Sandra fills this in)
 
-**Repo:** https://github.com/sandraschi/splatcraft
+**Repo:** https://github.com/sandraschi/gaussiancraft
 
 **Description:**
 
-> SplatCraft is a desktop app in pure Rust for viewing, editing and converting Gaussian splats, the 3D scenes made of soft coloured dots that come out of photo and video captures. It reads and writes PLY, SPZ (versions 2 to 4) and SPLAT files with its own code. You can turn a scene in the window, crop it, remove stray dots, move, scale and merge it, build a simple collision mesh, and save pictures, also with a transparent background for compositing. A sample scene opens with one click from the welcome screen. Making a new splat from video, photos or text is not built in: SplatCraft plans and supervises separate programs that you install yourself (FFmpeg, COLMAP, Brush), or sends the job to World Labs, a paid service, behind a spending limit and a confirmation. No full training run has been completed with it yet. The window, the command line and the MCP server share the same functions, and an agent only gets the two folders you name. Nothing is downloaded without asking. MIT OR Apache-2.0, more than 200 automated tests. Beta: used and tested on Windows; the tests also run on Linux, but the window has not been tried on a Linux or macOS desktop yet.
+> GaussianCraft is a desktop app in pure Rust for viewing, editing and converting Gaussian splats, the 3D scenes made of soft coloured dots that come out of photo and video captures. It reads and writes PLY, SPZ (versions 2 to 4) and SPLAT files with its own code. You can turn a scene in the window, crop it, remove stray dots, move, scale and merge it, build a simple collision mesh, and save pictures, also with a transparent background for compositing. A sample scene opens with one click from the welcome screen. Making a new splat from video, photos or text is not built in: GaussianCraft plans and supervises separate programs that you install yourself (FFmpeg, COLMAP, Brush), or sends the job to World Labs, a paid service, behind a spending limit and a confirmation. No full training run has been completed with it yet. The window, the command line and the MCP server share the same functions, and an agent only gets the two folders you name. Nothing is downloaded without asking. MIT OR Apache-2.0, more than 200 automated tests. Beta: used and tested on Windows; the tests also run on Linux, but the window has not been tried on a Linux or macOS desktop yet.
 
 ## The name
 
-Another project already uses this name: `fabianfreund/SplatCraft` on GitHub (created 2026-11-18, 23 stars on
-2026-12-26), also a desktop studio for Gaussian splats. Nothing has been renamed here; that is the owner's decision.
-
-Candidates without a hit on 2026-12-26 (GitHub repository search, crates.io, general web search):
-
-- **StippleCraft**: stippling is drawing with dots.
-- **DabCraft**: a dab is one soft touch of paint; short.
-- **SpeckCraft**
-- **DaubCraft**
-- **PointilleCraft**: exact, but hard to spell.
-
-This was no trademark check. Already used by others: GaussCraft, SplatSmith, BlobCraft, FuzzCraft.
-
-A rename would touch:
-
-- **Crates and programs:** `splatcraft-core`, `splatcraft-mcp`, `splatcraft-app`, the programs `splatcraft` and
-  `splatcraft-cli` (75 files under `crates/` contain the name). The `splat-*` crates can keep their names.
-- **Things people already have, which need a move or a fallback:** the data folder (`datadir.rs`), the service
-  name of stored API keys (`secrets.rs`), saved settings of the shared UI crate (skin, chat, language model), the
-  `SPLATCRAFT_*` environment variables, `Assets/SplatCraft` in Unity projects (`export_unity.rs`), the window's
-  saved state.
-- **Packaging:** `packaging/env.sh` (app id `io.github.sandraschi.splatcraft`), `scripts/craft.config.psd1`,
-  `scripts/release.ps1`, `scripts/package-linux.sh`, `mcpb/manifest.json`, the installer's folder, Start menu entry
-  and uninstall key (an old installation would stay beside the new one).
-- **Agents:** the MCP server name in every client configuration. The tool names (`splat_*`) can stay.
-- **Documents:** README, HELP, INSTALL, AGENTS, ATTRIBUTION, CHANGELOG, `docs/` (18 files), the pictures, and the
-  0.4.0 owner's manual, which exists only as a release file.
-- **GitHub:** the repository name (GitHub redirects the old address until someone else uses it), fixed download
-  links, the About text.
-- **Other repositories that name it:** craft-biz (`craft-biz-ui/src/skins.rs`), craft-showcase (catalog files),
-  democraft-mcp, devcraft, makercraft, xrcraft, travelcraft, wikicraft, mcp-central-docs.
-
-A rename is cheapest before 0.5.0 is published.
+Decided by Sandra on 2026-12-26: SplatCraft became GaussianCraft. (Another project, `fabianfreund/SplatCraft`,
+also uses the old name.) Programs, crates, installer, app id and texts are renamed. The
+`splat-*` crates and the `splat_*` tool names stay. What people already have goes on working (INSTALL.md,
+"If you used SplatCraft"). No trademark register was searched.
 
 ## Decisions only Sandra can make
 
-- Keep the name or rename, before the release.
+- Rename the GitHub repository, before the release.
 - Push, tag and release 0.5.0; whether the 0.4.0 release, whose programs report 0.3.0, gets a note.
 - Whether to add a release workflow for macOS and Linux packages.
 - Email and Submit.
@@ -101,7 +75,7 @@ A rename is cheapest before 0.5.0 is published.
 
 - [x] **Add `docs/feature-names.md`** (2026-12-07: recipe `ghibli` to `pastoral`, starship skin labels in craft-biz-ui; naming gate test).
 - [x] **Add `docs/target-app-parity.md` and `docs/gaps.md`** (2026-12-07).
-- [x] **Sync `AGENTS.md`** with `storytold/craft-contrib/standards/app-agents.md` (main, 2026-12-07). Following its rules also brought: `splatcraft-cli mcp` requires `--automation-read-root` and `--automation-write-root` (rule 18), and helpers start without PowerShell (rule 20, standards/processes.md).
+- [x] **Sync `AGENTS.md`** with `storytold/craft-contrib/standards/app-agents.md` (main, 2026-12-07). Following its rules also brought: `gaussiancraft-cli mcp` requires `--automation-read-root` and `--automation-write-root` (rule 18), and helpers start without PowerShell (rule 20, standards/processes.md).
 
 ## P2 - Polish, Accessibility & Evidence
 
