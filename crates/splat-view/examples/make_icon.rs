@@ -1,4 +1,4 @@
-//! Draws the SplatCraft icon: six soft coloured splats around a bright one.
+//! Draws the GaussianCraft icon: six soft coloured splats around a bright one.
 //!
 //! `cargo run -p splat-view --example make_icon -- assets` writes `icon.png`
 //! (256 px) and `icon.ico` (16 to 256 px). Our own drawing, made only here.

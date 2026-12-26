@@ -74,7 +74,7 @@ pub fn check_cap(spent: u64, cost: u64, cap: u64) -> Result<()> {
     if spent.saturating_add(cost) > cap {
         return Err(WorldsError::CapExceeded(format!(
             "spend cap reached: {spent} of {cap} credits already committed, this world needs {cost}. \
-             Raise SPLATCRAFT_MARBLE_CAP deliberately if you want to continue"
+             Raise GAUSSIANCRAFT_MARBLE_CAP deliberately if you want to continue"
         )));
     }
     Ok(())

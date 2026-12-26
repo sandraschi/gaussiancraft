@@ -282,7 +282,7 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
     }))
     .map_err(|e| ViewError::NoGpu(e.to_string()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("splatcraft render"),
+        label: Some("gaussiancraft render"),
         required_limits: adapter.limits(),
         ..Default::default()
     }))
@@ -330,7 +330,7 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
     scene.encode_compute(&mut encoder);
     {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("splatcraft pass"),
+            label: Some("gaussiancraft pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
                 resolve_target: None,

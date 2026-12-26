@@ -122,8 +122,8 @@ mod tests {
     #[test]
     fn wrong_override_does_not_fall_back() {
         // PATH is not consulted when an override is set to a missing file.
-        std::env::set_var("SPLATCRAFT_TEST_TOOL_X", "/definitely/not/here");
-        assert!(locate("SPLATCRAFT_TEST_TOOL_X", &["cargo"], None).is_none());
-        std::env::remove_var("SPLATCRAFT_TEST_TOOL_X");
+        std::env::set_var("GAUSSIANCRAFT_TEST_TOOL_X", "/definitely/not/here");
+        assert!(locate("GAUSSIANCRAFT_TEST_TOOL_X", &["cargo"], None).is_none());
+        std::env::remove_var("GAUSSIANCRAFT_TEST_TOOL_X");
     }
 }

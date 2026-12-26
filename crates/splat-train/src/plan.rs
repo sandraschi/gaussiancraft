@@ -328,7 +328,7 @@ pub fn sample_fps(duration: f64, target: u32) -> f64 {
 fn need<'a>(t: &'a Option<PathBuf>, name: &str, how: &str) -> Result<&'a PathBuf> {
     t.as_ref().ok_or_else(|| {
         TrainError::Missing(format!(
-            "{name} was not found. {how} (or set SPLATCRAFT_{} to the executable)",
+            "{name} was not found. {how} (or set GAUSSIANCRAFT_{} to the executable)",
             name.to_ascii_uppercase()
         ))
     })

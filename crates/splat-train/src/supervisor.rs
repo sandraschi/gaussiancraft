@@ -66,7 +66,7 @@ impl Sup {
             .append(true)
             .open(job::log_path(&self.dir))
         {
-            let _ = writeln!(f, "[splatcraft {}] {msg}", job::now());
+            let _ = writeln!(f, "[gaussiancraft {}] {msg}", job::now());
         }
     }
 
@@ -194,7 +194,7 @@ fn newest_ply(dir: &Path) -> Option<PathBuf> {
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> std::result::Result<(), End> {
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".splatcraft-tmp");
+    tmp.push(".gaussiancraft-tmp");
     let tmp = PathBuf::from(tmp);
     std::fs::write(&tmp, bytes)?;
     if let Err(e) = std::fs::rename(&tmp, path) {

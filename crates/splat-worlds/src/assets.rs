@@ -161,7 +161,7 @@ pub fn fetch<T: Transport>(
         }
         let bytes = t.get_bytes(url, MAX_ASSET_BYTES)?;
         let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".splatcraft-tmp");
+        tmp.push(".gaussiancraft-tmp");
         let tmp = std::path::PathBuf::from(tmp);
         std::fs::write(&tmp, &bytes)?;
         if let Err(e) = std::fs::rename(&tmp, &path) {

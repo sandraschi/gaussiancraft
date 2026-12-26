@@ -27,7 +27,7 @@ fn no_window(_cmd: &mut Command) {}
 impl Probe for SystemProbe {
     fn run_capture(&self, program: &Path, args: &[&str], max_secs: u64) -> Result<String> {
         let tmp = std::env::temp_dir().join(format!(
-            "splatcraft-probe-{}-{}.txt",
+            "gaussiancraft-probe-{}-{}.txt",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
