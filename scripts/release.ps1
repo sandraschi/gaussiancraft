@@ -165,9 +165,10 @@ if (-not $SkipInstaller) {
 }
 
 # Launcher-only extra: the craft-launcher discovers apps through
-# {id}-{version}-windows-x64-portable.zip with {id}.exe at the zip root. Same exes, nothing else.
+# {id}-{version}-windows-x64-portable.zip with {id}.exe at the zip root. Same exes, plus the licences.
 $zip = Join-Path $Dist "$RepoName-$Version-windows-x64-portable.zip"
-Compress-Archive -Path $app, $cli -DestinationPath $zip -Force
+$papers = 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'ATTRIBUTION.md' | ForEach-Object { Join-Path $RepoRoot $_ }
+Compress-Archive -Path (@($app, $cli) + $papers) -DestinationPath $zip -Force -ErrorAction Stop
 Write-Ok "launcher zip: $(Split-Path -Leaf $zip)"
 $assets += $zip
 if (-not $SkipMcpb) {
