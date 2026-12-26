@@ -2,8 +2,8 @@
 
 use std::io::{BufRead, Write};
 
+use gaussiancraft_core::tools::{self, tools_list};
 use serde_json::{json, Value};
-use splatcraft_core::tools::{self, tools_list};
 
 /// Newest MCP revision this server speaks.
 const PROTOCOL: &str = "2026-07-28";
@@ -53,7 +53,7 @@ pub fn handle(msg: &Value) -> Option<Value> {
         "initialize" => reply(json!({
             "protocolVersion": negotiate_protocol(&params),
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "splatcraft", "version": splatcraft_core::VERSION}
+            "serverInfo": {"name": "gaussiancraft", "version": gaussiancraft_core::VERSION}
         })),
         "ping" => reply(json!({})),
         "tools/list" => reply(json!({"tools": tools_list()})),
@@ -81,7 +81,10 @@ fn answer(line: &str) -> Option<Value> {
 }
 
 pub fn run_stdio() {
-    eprintln!("splatcraft mcp {} ready on stdio", splatcraft_core::VERSION);
+    eprintln!(
+        "gaussiancraft mcp {} ready on stdio",
+        gaussiancraft_core::VERSION
+    );
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();
     for line in stdin.lock().lines() {

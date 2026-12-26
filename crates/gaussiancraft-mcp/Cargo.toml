@@ -1,17 +1,17 @@
 [package]
-name = "splatcraft-mcp"
-description = "splatcraft L2: clap CLI and MCP stdio server over splatcraft-core"
+name = "gaussiancraft-mcp"
+description = "gaussiancraft L2: clap CLI and MCP stdio server over gaussiancraft-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "splatcraft-cli"
+name = "gaussiancraft-cli"
 path = "src/main.rs"
 
 [dependencies]
-splatcraft-core = { path = "../splatcraft-core" }
+gaussiancraft-core = { path = "../gaussiancraft-core" }
 serde_json = { workspace = true }
 clap = { workspace = true }
 rpassword = "7"

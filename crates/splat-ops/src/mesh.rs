@@ -84,7 +84,7 @@ pub fn box_glb(bounds: &BoxBounds) -> Result<BoxGlb> {
     }
     let json = format!(
         concat!(
-            "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"splatcraft\"}},",
+            "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"gaussiancraft\"}},",
             "\"scene\":0,\"scenes\":[{{\"nodes\":[0]}}],\"nodes\":[{{\"mesh\":0}}],",
             "\"meshes\":[{{\"name\":\"collider\",\"primitives\":[{{\"attributes\":{{\"POSITION\":0}},\"indices\":1,\"mode\":4}}]}}],",
             "\"accessors\":[",

@@ -63,7 +63,7 @@ pub fn save(dir: &Path, job: &Value) -> Result<()> {
     let text = serde_json::to_string_pretty(job)
         .map_err(|e| TrainError::Io(format!("job encode: {e}")))?;
     let path = dir.join("job.json");
-    let tmp = dir.join("job.json.splatcraft-tmp");
+    let tmp = dir.join("job.json.gaussiancraft-tmp");
     std::fs::write(&tmp, text)?;
     if let Err(e) = std::fs::rename(&tmp, &path) {
         let _ = std::fs::remove_file(&tmp);

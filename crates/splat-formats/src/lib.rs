@@ -1,4 +1,4 @@
-//! Gaussian splat file formats for splatcraft.
+//! Gaussian splat file formats for GaussianCraft.
 //!
 //! * [`ply`]: binary little-endian 3DGS PLY, read and write.
 //! * [`spz`]: Niantic SPZ v2/v3 (gzip) and v4 (zstd) read; v3 write by default,

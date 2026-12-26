@@ -1,4 +1,4 @@
-//! splatcraft CLI and MCP stdio server. stdout carries only JSON; logs go to stderr.
+//! GaussianCraft CLI and MCP stdio server. stdout carries only JSON; logs go to stderr.
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
@@ -6,12 +6,12 @@
 mod mcp;
 
 use clap::{Parser, Subcommand};
+use gaussiancraft_core::{dispatch, error_json};
 use serde_json::{json, Value};
-use splatcraft_core::{dispatch, error_json};
 
 #[derive(Parser)]
 #[command(
-    name = "splatcraft-cli",
+    name = "gaussiancraft-cli",
     version,
     about = "Gaussian splat toolkit (PLY, SPZ, .splat)"
 )]
@@ -172,10 +172,10 @@ enum Cmd {
         /// Show what would run, run nothing.
         #[arg(long)]
         plan: bool,
-        /// unity3d: the Unity project folder (or SPLATCRAFT_UNITY_PROJECT).
+        /// unity3d: the Unity project folder (or GAUSSIANCRAFT_UNITY_PROJECT).
         #[arg(long)]
         project: Option<String>,
-        /// unity3d: folder name under Assets/SplatCraft (default: the splat's name).
+        /// unity3d: folder name under Assets/GaussianCraft (default: the splat's name).
         #[arg(long)]
         name: Option<String>,
         /// unity3d: add Unity glTFast to Packages/manifest.json if missing.
@@ -252,7 +252,7 @@ enum Cmd {
     Hub {
         #[arg(default_value = "status")]
         action: String,
-        /// The marble-adventure Godot folder (or SPLATCRAFT_HUB_PROJECT).
+        /// The marble-adventure Godot folder (or GAUSSIANCRAFT_HUB_PROJECT).
         #[arg(long)]
         project: Option<String>,
     },
@@ -265,7 +265,7 @@ enum Cmd {
     /// Internal: the asset server process (spawned by `serve start`).
     #[command(name = "serve-run", hide = true)]
     ServeRun {
-        #[arg(long, default_value_t = splatcraft_core::serve::DEFAULT_PORT)]
+        #[arg(long, default_value_t = gaussiancraft_core::serve::DEFAULT_PORT)]
         port: u16,
     },
     /// Write a GLB box collider from the finite positions in a splat file.
@@ -367,7 +367,7 @@ fn read_secret_value(from_stdin: bool) -> Result<String, String> {
     }
 }
 
-fn print_result(r: splatcraft_core::error::Result<Value>) -> i32 {
+fn print_result(r: gaussiancraft_core::error::Result<Value>) -> i32 {
     match r {
         Ok(v) => {
             println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
@@ -384,7 +384,7 @@ fn print_result(r: splatcraft_core::error::Result<Value>) -> i32 {
 }
 
 fn run_secret(action: SecretCmd) -> i32 {
-    use splatcraft_core::secrets;
+    use gaussiancraft_core::secrets;
     match action {
         SecretCmd::Status => print_result(secrets::status()),
         SecretCmd::Delete { name } => print_result(secrets::delete(&name)),
@@ -436,11 +436,11 @@ fn main() {
             automation_read_root,
             automation_write_root,
         } => {
-            if let Err(e) = splatcraft_core::paths::set_automation_roots(
+            if let Err(e) = gaussiancraft_core::paths::set_automation_roots(
                 &automation_read_root,
                 &automation_write_root,
             ) {
-                eprintln!("splatcraft-cli mcp: {e}");
+                eprintln!("gaussiancraft-cli mcp: {e}");
                 2
             } else {
                 mcp::run_stdio();
@@ -616,10 +616,10 @@ fn main() {
         ),
         Cmd::Recipe { name, out } => run("recipe", json!({"name": name, "out": out})),
         Cmd::Secret { action } => run_secret(action),
-        Cmd::JobRun { dir } => match splatcraft_core::train::run_supervisor(&dir) {
+        Cmd::JobRun { dir } => match gaussiancraft_core::train::run_supervisor(&dir) {
             Ok(()) => 0,
             Err(e) => {
-                eprintln!("[splatcraft] job-run failed: {e}");
+                eprintln!("[gaussiancraft] job-run failed: {e}");
                 1
             }
         },
@@ -674,10 +674,10 @@ fn main() {
             json!({"action": action, "card": card, "column": column}),
         ),
         Cmd::Hub { action, project } => run("hub", json!({"action": action, "project": project})),
-        Cmd::ServeRun { port } => match splatcraft_core::serve::run_server(port) {
+        Cmd::ServeRun { port } => match gaussiancraft_core::serve::run_server(port) {
             Ok(()) => 0,
             Err(e) => {
-                eprintln!("[splatcraft] serve-run failed: {e}");
+                eprintln!("[gaussiancraft] serve-run failed: {e}");
                 1
             }
         },
