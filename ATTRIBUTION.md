@@ -11,7 +11,8 @@ sounds, fonts or other assets. Rust crate licences are checked by `cargo xtask d
 | Asset | Author | Source | Licence | Notes |
 |---|---|---|---|---|
 | `docs/screenshots/plant-front.png` | Marcel Padilla (capture); render by splatcraft | headless render by splatcraft, 2026-11-14, of Marcel Padilla's houseplant capture (`github.com/marcelpadilla/splats`, `plant.splat`) | CC-BY-4.0 (the capture) | evidence image, not shipped in installers. Corrected 2026-12-07: an earlier row said the capture was the owner's own |
-| `docs/images/app-dark.png` | Marcel Padilla (capture); window by splatcraft | splatcraft `--screenshot` of its own window with Marcel Padilla's houseplant capture (`github.com/marcelpadilla/splats`, `plant.splat`) loaded, 2026-12-07 | CC-BY-4.0 (the capture) | evidence image, not shipped in installers |
+| `docs/images/sample.png`, `docs/images/welcome.png` | splatcraft contributors | splatcraft `--screenshot` of its own window with its own sample scene, 2026-12-26 | MIT OR Apache-2.0 | evidence image, not shipped in installers |
+| `docs/images/app-dark.png` | Marcel Padilla (capture); window by splatcraft | splatcraft `--screenshot` of its own window with Marcel Padilla's houseplant capture (`github.com/marcelpadilla/splats`, `plant.splat`) loaded, 2026-12-26 | CC-BY-4.0 (the capture) | evidence image, not shipped in installers |
 | `docs/images/app-light.png` | Marcel Padilla (capture); window by splatcraft | as above, light skin | CC-BY-4.0 (the capture) | evidence image, not shipped in installers |
 | `docs/brochure/splatcraft-brochure.pdf` | splatcraft contributors | compiled with BookCraft from the brochure HTML in the same folder, 2026-11-09 | MIT OR Apache-2.0 | not shipped in installers |
 | `crates/splatcraft-app/tests/snapshots/chat_dock_light.png` | splatcraft contributors | rendered by splatcraft's own snapshot test | MIT OR Apache-2.0 | test golden |

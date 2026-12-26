@@ -105,7 +105,10 @@ impl SplatApp {
                     View::default()
                 };
                 self.viewport_note.clear();
-                self.status_text = format!("Opened {path}: {count} splats");
+                let name = std::path::Path::new(&path)
+                    .file_name()
+                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                self.status_text = format!("Opened {name}: {count} splats");
                 self.remember(path);
             }
             LoadStep::Failed(e) => {
