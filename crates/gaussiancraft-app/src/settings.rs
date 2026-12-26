@@ -1,6 +1,6 @@
 //! Settings window (Ctrl+,): General, Appearance, World Labs, LLM, DIY Engines, Data.
 //!
-//! API keys are written through `splatcraft_core::secrets` into the OS
+//! API keys are written through `gaussiancraft_core::secrets` into the OS
 //! credential store. This window never shows a stored value, only whether one
 //! is set and where it comes from. Network checks run on a worker thread so
 //! the window never freezes while World Labs answers.
@@ -8,8 +8,8 @@
 use craft_biz_ui::chat::LlmSettingsPanel;
 use craft_biz_ui::skins::{self, SkinState};
 use eframe::egui;
+use gaussiancraft_core::{dispatch, error_json};
 use serde_json::{json, Value};
-use splatcraft_core::{dispatch, error_json};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -270,7 +270,7 @@ impl SettingsState {
     }
 
     fn refresh_key_state(&mut self) {
-        let status = splatcraft_core::secrets::status().unwrap_or_else(|e| error_json(&e));
+        let status = gaussiancraft_core::secrets::status().unwrap_or_else(|e| error_json(&e));
         self.key_state = Some(KeyState::from_status(&status));
     }
 
@@ -429,11 +429,11 @@ impl SettingsState {
         if let Some(e) = &self.server_error {
             ui.label(format!("Last start/stop failed: {e}"));
         }
-        ui.small("Command line: splatcraft-cli serve start | stop | status | url --path FILE");
+        ui.small("Command line: gaussiancraft-cli serve start | stop | status | url --path FILE");
     }
 
     fn save_key(&mut self) {
-        match splatcraft_core::secrets::set("worlds", &self.key_input) {
+        match gaussiancraft_core::secrets::set("worlds", &self.key_input) {
             Ok(_) => {
                 self.message =
                     "Saved to the OS credential store. Checking the account...".to_string();
@@ -446,7 +446,7 @@ impl SettingsState {
     }
 
     fn clear_key(&mut self) {
-        match splatcraft_core::secrets::delete("worlds") {
+        match gaussiancraft_core::secrets::delete("worlds") {
             Ok(v) if v["removed"] == true => {
                 self.message = "Stored key removed.".to_string();
                 self.account = None;
@@ -531,13 +531,13 @@ impl SettingsState {
 
     fn llm_tab(&mut self, ui: &mut egui::Ui) {
         self.llm
-            .get_or_insert_with(|| LlmSettingsPanel::new("splatcraft"))
+            .get_or_insert_with(|| LlmSettingsPanel::new("gaussiancraft"))
             .show(ui);
         ui.separator();
         ui.heading("Chat (Ctrl+J)");
         ui.checkbox(
             &mut self.chat_transcripts,
-            "Keep chat transcripts (Windows: AppData\\Local\\splatcraft\\chat)",
+            "Keep chat transcripts (Windows: AppData\\Local\\gaussiancraft\\chat)",
         );
         let caption = ui.label("Your own instructions, sent with every chat message:");
         ui.add(
@@ -611,7 +611,7 @@ impl SettingsState {
             }
             if ui
                 .add_enabled(!self.checking_account(), egui::Button::new("Check account"))
-                .on_hover_text("Live credit balance and splatcraft's own spend, no credits used")
+                .on_hover_text("Live credit balance and GaussianCraft's own spend, no credits used")
                 .clicked()
             {
                 self.message.clear();
@@ -648,7 +648,7 @@ impl SettingsState {
         ui.add_space(6.0);
         ui.label(egui::RichText::new("Spend cap").strong());
         ui.label(
-            "splatcraft refuses any World Labs generation that would take its total \
+            "GaussianCraft refuses any World Labs generation that would take its total \
              spend past this cap. Saved in settings.json.",
         );
         ui.horizontal(|ui| {
@@ -673,7 +673,7 @@ impl SettingsState {
         });
         if let Some((cap, src)) = self.effective("marble_cap") {
             let why = match src.as_str() {
-                "env" => " (SPLATCRAFT_MARBLE_CAP overrides the saved value)",
+                "env" => " (GAUSSIANCRAFT_MARBLE_CAP overrides the saved value)",
                 "settings" => " (saved here)",
                 _ => " (default)",
             };
@@ -686,7 +686,7 @@ impl SettingsState {
         ui.label(
             "The free, local path: ffmpeg pulls frames from video, COLMAP or GLOMAP solve \
              the cameras, Brush trains the splat; Apple SHARP makes a splat from one photo. \
-             Lookup order: SPLATCRAFT_<TOOL> variable, PATH, then the tools folder.",
+             Lookup order: GAUSSIANCRAFT_<TOOL> variable, PATH, then the tools folder.",
         );
         ui.horizontal(|ui| {
             let label = ui.label("Tools folder");
@@ -719,9 +719,9 @@ impl SettingsState {
         });
         if let Some((dir, src)) = self.effective("tools_dir") {
             let why = match src.as_str() {
-                "env" => " (SPLATCRAFT_TOOLS overrides the saved folder)",
+                "env" => " (GAUSSIANCRAFT_TOOLS overrides the saved folder)",
                 "settings" => " (saved here)",
-                _ => " (./tools next to splatcraft)",
+                _ => " (./tools next to GaussianCraft)",
             };
             ui.label(format!("In use: {dir}{why}"));
         } else {
@@ -820,7 +820,7 @@ fn account_lines(ui: &mut egui::Ui, r: &AccountReport) {
     }
     if let (Some(spent), Some(cap)) = (r.spent, r.cap) {
         ui.label(format!(
-            "Spent by splatcraft: {spent} of a {cap} credit cap ({} left).",
+            "Spent by GaussianCraft: {spent} of a {cap} credit cap ({} left).",
             r.headroom.unwrap_or(cap.saturating_sub(spent))
         ));
     }
@@ -883,18 +883,18 @@ fn data_tab(ui: &mut egui::Ui, stored: Option<&Result<Value, String>>) {
     ui.label("Environment variables (they override saved settings):");
     for (var, meaning, default) in [
         (
-            "SPLATCRAFT_DATA",
+            "GAUSSIANCRAFT_DATA",
             "data folder (worlds, jobs, ledger, settings)",
             "your application data folder",
         ),
         (
-            "SPLATCRAFT_ROOT",
+            "GAUSSIANCRAFT_ROOT",
             "folder that file paths must stay inside",
             "not limited",
         ),
-        ("SPLATCRAFT_TOOLS", "folder with DIY engines", "not set"),
+        ("GAUSSIANCRAFT_TOOLS", "folder with DIY engines", "not set"),
         (
-            "SPLATCRAFT_MARBLE_CAP",
+            "GAUSSIANCRAFT_MARBLE_CAP",
             "World Labs spend cap in credits",
             "4500",
         ),
@@ -903,7 +903,7 @@ fn data_tab(ui: &mut egui::Ui, stored: Option<&Result<Value, String>>) {
         ui.label(format!("{var}: {value}"));
         ui.small(meaning);
     }
-    ui.small("Restart splatcraft after changing environment variables.");
+    ui.small("Restart GaussianCraft after changing environment variables.");
 }
 
 #[cfg(test)]
@@ -976,7 +976,7 @@ mod tests {
     /// credential-store read: the key state and account are pinned.
     fn snap(skin_id: skins::SkinId, tab: Tab, name: &str) {
         let mut skin = SkinState {
-            app: "splatcraft-test".to_string(),
+            app: "gaussiancraft-test".to_string(),
             ..SkinState::default()
         };
         skin.skin = skin_id;
@@ -998,7 +998,7 @@ mod tests {
                 cap_source: Some("default".to_string()),
                 ledger_path: Some("data/marble-ledger.jsonl".to_string()),
             }),
-            tools_input: "D:\\Dev\\tools\\splatcraft".to_string(),
+            tools_input: "D:\\Tools\\splats".to_string(),
             // Pinned so the render never depends on a real asset server.
             server: Some(json!({"running": true, "port": 11093})),
             ..SettingsState::default()

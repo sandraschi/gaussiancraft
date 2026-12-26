@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eframe::egui;
+use gaussiancraft_core::dispatch;
 use serde_json::{json, Map, Value};
-use splatcraft_core::dispatch;
 
 #[derive(Clone, Debug)]
 pub struct CachedWorld {

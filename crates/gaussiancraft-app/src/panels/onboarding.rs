@@ -3,8 +3,8 @@
 //! the user presses the button for it.
 
 use eframe::egui;
+use gaussiancraft_core::{dispatch, error_json};
 use serde_json::{json, Value};
-use splatcraft_core::{dispatch, error_json};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use crate::settings::Tab as SettingsTab;
@@ -93,7 +93,7 @@ impl Wizard {
         poll(&mut self.job, &mut self.diag, ctx);
         let mut action = None;
         let mut open = true;
-        egui::Window::new("SplatCraft setup")
+        egui::Window::new("GaussianCraft setup")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -110,7 +110,7 @@ impl Wizard {
                 match self.step {
                     0 => {
                         ui.heading("Welcome");
-                        ui.label("splatcraft makes, edits, views and hands over Gaussian splats. This guide checks your computer and points you at the optional parts. Every step can be skipped and changed later in Settings.");
+                        ui.label("GaussianCraft makes, edits, views and hands over Gaussian splats. This guide checks your computer and points you at the optional parts. Every step can be skipped and changed later in Settings.");
                         ui.add_space(6.0);
                         match gpu {
                             Some(g) => ui.label(format!("Graphics: {g}")),
@@ -157,7 +157,7 @@ impl Wizard {
                     }
                     3 => {
                         ui.heading("Local LLM (optional)");
-                        ui.label("The chat (Ctrl+J) answers questions about your splats and runs splatcraft for you. It uses a local model (Ollama or LM Studio) or a cloud key, picked in Settings > LLM. Agents can also drive splatcraft through its MCP server.");
+                        ui.label("The chat (Ctrl+J) answers questions about your splats and runs GaussianCraft for you. It uses a local model (Ollama or LM Studio) or a cloud key, picked in Settings > LLM. Agents can also drive GaussianCraft through its MCP server.");
                         match d["llm"].as_array() {
                             Some(rts) => {
                                 for r in rts {
@@ -261,7 +261,7 @@ impl Diagnostics {
                 };
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.label(format!(
-                        "splatcraft {} on {} {}",
+                        "gaussiancraft {} on {} {}",
                         r["version"].as_str().unwrap_or("?"),
                         r["os"].as_str().unwrap_or("?"),
                         r["arch"].as_str().unwrap_or("?")
@@ -327,7 +327,7 @@ mod tests {
     fn snapshot_wizard_engines_light() {
         use craft_biz_ui::skins::{self, SkinState};
         let mut skin = SkinState {
-            app: "splatcraft-test".to_string(),
+            app: "gaussiancraft-test".to_string(),
             ..SkinState::default()
         };
         skin.skin = skins::SkinId::DaylightStudio;

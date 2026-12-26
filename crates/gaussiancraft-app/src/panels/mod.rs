@@ -1,4 +1,4 @@
-//! Modular inspector panels for `splatcraft-app`.
+//! Modular inspector panels for `gaussiancraft-app`.
 
 pub mod board;
 pub mod library;

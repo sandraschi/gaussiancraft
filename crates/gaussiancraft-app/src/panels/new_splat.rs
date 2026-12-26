@@ -23,7 +23,7 @@ pub fn show(ctx: &egui::Context) -> NewSplatChoice {
         .resizable(true)
         .default_width(560.0)
         .show(ctx, |ui| {
-            ui.label("SplatCraft does not contain a trainer. It runs separate programs that you install, or sends the job to World Labs.");
+            ui.label("GaussianCraft does not contain a trainer. It runs separate programs that you install, or sends the job to World Labs.");
             ui.add_space(8.0);
             ui.columns(2, |cols| {
                 // Track 1: Pure DIY (Free, Local)
