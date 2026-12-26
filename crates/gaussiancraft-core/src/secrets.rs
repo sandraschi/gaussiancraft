@@ -4,7 +4,7 @@
 //! delete a secret through the bus. Only the CLI (`gaussiancraft-cli secret ...`, typed by the
 //! owner) writes them, and the worlds client reads them. Values are never returned.
 
-use craft_secrets::{check_name, clean_value, resolve, OsStore, SecretError, SecretStore};
+use craft_secrets::{check_name, clean_value, resolve, OsStore, Secret, SecretError, SecretStore};
 use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
@@ -40,6 +40,16 @@ pub const KNOWN: &[Known] = &[
     },
 ];
 
+/// The service name SplatCraft stored keys under. Read when the new one is empty.
+const OLD_SERVICE: &str = "splatcraft";
+
+fn lookup(store: &dyn SecretStore, k: &Known) -> std::result::Result<Option<Secret>, SecretError> {
+    match resolve(store, k.env, k.service, k.entry)? {
+        Some(s) => Ok(Some(s)),
+        None => resolve(store, k.env, OLD_SERVICE, k.entry),
+    }
+}
+
 impl From<SecretError> for Error {
     fn from(e: SecretError) -> Self {
         match e {
@@ -66,7 +76,7 @@ pub fn worlds_key() -> Result<String> {
 
 pub fn worlds_key_with(store: &dyn SecretStore) -> Result<String> {
     let k = find("worlds")?;
-    match resolve(store, k.env, k.service, k.entry)? {
+    match lookup(store, k)? {
         Some(s) => Ok(s.expose().to_string()),
         None => Err(Error::Auth(format!(
             "no World Labs API key: set {} or run `gaussiancraft-cli secret set worlds`",
@@ -78,7 +88,7 @@ pub fn worlds_key_with(store: &dyn SecretStore) -> Result<String> {
 /// The Plex token for the plex op. Same rules as the World Labs key.
 pub fn plex_token() -> Result<String> {
     let k = find("plex")?;
-    match resolve(&OsStore, k.env, k.service, k.entry)? {
+    match lookup(&OsStore, k)? {
         Some(s) => Ok(s.expose().to_string()),
         None => Err(Error::Auth(format!(
             "no Plex token: set {} or run `gaussiancraft-cli secret set plex`",
@@ -95,7 +105,7 @@ pub fn status() -> Result<Value> {
 pub fn status_with(store: &dyn SecretStore) -> Result<Value> {
     let mut rows = Vec::new();
     for k in KNOWN {
-        let (set, source) = match resolve(store, k.env, k.service, k.entry) {
+        let (set, source) = match lookup(store, k) {
             Ok(Some(s)) => (true, json!(s.source.as_str())),
             Ok(None) => (false, Value::Null),
             Err(e) => return Err(e.into()),
@@ -131,7 +141,9 @@ pub fn delete(name: &str) -> Result<Value> {
 
 pub fn delete_with(store: &dyn SecretStore, name: &str) -> Result<Value> {
     let k = find(name)?;
-    let removed = store.delete(k.service, k.entry)?;
+    // Both, or the old key would be found again.
+    let old = store.delete(OLD_SERVICE, k.entry)?;
+    let removed = store.delete(k.service, k.entry)? || old;
     Ok(json!({"success": true, "name": k.name, "removed": removed}))
 }
 
@@ -191,6 +203,24 @@ mod tests {
         assert_eq!(
             set_with(&s, "nope", "x").unwrap_err().error_type(),
             "invalid"
+        );
+    }
+
+    #[test]
+    fn a_key_stored_by_splatcraft_is_found_replaced_and_deleted() {
+        let _g = crate::ENV_LOCK.lock().unwrap();
+        std::env::remove_var("WORLDLABS_API_KEY");
+        let s = MemStore::new();
+        s.set("splatcraft", "worldlabs-api-key", "from-splatcraft")
+            .unwrap();
+        assert_eq!(worlds_key_with(&s).unwrap(), "from-splatcraft");
+        assert_eq!(status_with(&s).unwrap()["secrets"][0]["set"], true);
+        set_with(&s, "worlds", "newer").unwrap();
+        assert_eq!(worlds_key_with(&s).unwrap(), "newer");
+        assert_eq!(delete_with(&s, "worlds").unwrap()["removed"], true);
+        assert!(
+            worlds_key_with(&s).is_err(),
+            "a deleted key does not come back under the old name"
         );
     }
 

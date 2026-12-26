@@ -51,7 +51,7 @@ fn image_ok(path: &Path) -> bool {
 /// Resolve the runner. A set but missing `GAUSSIANCRAFT_TRELLIS2` does not fall
 /// back to Python: the caller asked for that file.
 fn find_runner() -> Result<Runner> {
-    if let Some(raw) = std::env::var_os("GAUSSIANCRAFT_TRELLIS2").filter(|v| !v.is_empty()) {
+    if let Some(raw) = crate::env_var("GAUSSIANCRAFT_TRELLIS2") {
         let p = PathBuf::from(&raw);
         if p.is_file() {
             return Ok(Runner::Program(p));

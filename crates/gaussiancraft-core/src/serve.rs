@@ -30,6 +30,8 @@ const STATE_FILE: &str = "serve.json";
 const STOP_FILE: &str = "serve.stop";
 const LOG_FILE: &str = "serve.log";
 const SERVICE: &str = "gaussiancraft-assets";
+/// A server that SplatCraft started may still run on the same data folder.
+const OLD_SERVICE: &str = "splatcraft-assets";
 
 pub fn serve(args: &Value) -> Result<Value> {
     let action = opt_str(args, "action")?.unwrap_or("status");
@@ -76,7 +78,9 @@ pub fn probe(port: u16) -> bool {
     let mut buf = Vec::new();
     let _ = s.take(8192).read_to_end(&mut buf);
     let text = String::from_utf8_lossy(&buf);
-    text.starts_with("HTTP/1.") && text.contains(" 200 ") && text.contains(SERVICE)
+    text.starts_with("HTTP/1.")
+        && text.contains(" 200 ")
+        && [SERVICE, OLD_SERVICE].iter().any(|s| text.contains(s))
 }
 
 fn status_view(data: &Path) -> Value {

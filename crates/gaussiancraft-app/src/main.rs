@@ -126,6 +126,7 @@ fn main() {
         }
         return;
     }
+    gaussiancraft_core::datadir::keep_window_settings();
     let start = app::Start {
         open: open_arg(&args),
         sample: has("--sample"),

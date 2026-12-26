@@ -35,6 +35,10 @@ use crate::worlds::data_dir;
 pub const GLTFAST: (&str, &str) = ("com.unity.cloud.gltfast", "6.18.0");
 const VERIFY_TIMEOUT_SECS: u64 = 900;
 const DEST: &str = "GaussianCraft";
+const NOTE: &str = "gaussiancraft.json";
+/// Folder and note file of SplatCraft. A scene it exported is updated there, so
+/// a project never holds two copies.
+const OLD_DEST: (&str, &str) = ("SplatCraft", "splatcraft.json");
 
 /// Editor version from `ProjectSettings/ProjectVersion.txt`.
 pub(crate) fn project_version(project: &Path) -> Option<String> {
@@ -49,7 +53,7 @@ pub(crate) fn project_version(project: &Path) -> Option<String> {
 /// Unity editor for `version`: `GAUSSIANCRAFT_UNITY` (a wrong override means not
 /// found), else the Unity Hub install of exactly that version.
 pub(crate) fn find_unity(version: Option<&str>) -> Option<PathBuf> {
-    if let Some(v) = std::env::var_os("GAUSSIANCRAFT_UNITY").filter(|v| !v.is_empty()) {
+    if let Some(v) = crate::env_var("GAUSSIANCRAFT_UNITY") {
         let p = PathBuf::from(v);
         return p.is_file().then_some(p);
     }
@@ -76,9 +80,8 @@ pub(crate) fn find_unity(version: Option<&str>) -> Option<PathBuf> {
 fn project_arg(args: &Value) -> Result<PathBuf> {
     let raw = match opt_str(args, "project")? {
         Some(r) => r.to_string(),
-        None => std::env::var("GAUSSIANCRAFT_UNITY_PROJECT")
-            .ok()
-            .filter(|s| !s.is_empty())
+        None => crate::env_var("GAUSSIANCRAFT_UNITY_PROJECT")
+            .and_then(|s| s.into_string().ok())
             .ok_or_else(|| {
                 Error::Invalid(
                     "give project (the Unity project folder) or set GAUSSIANCRAFT_UNITY_PROJECT"
@@ -205,8 +208,16 @@ pub(crate) fn unity(args: &Value) -> Result<Value> {
         .and_then(|s| s.to_str())
         .unwrap_or("splat");
     let name = safe_name(opt_str(args, "name")?.unwrap_or(stem));
-    let rel_dir = format!("Assets/{DEST}/{name}");
-    let dest = project.join("Assets").join(DEST).join(&name);
+    let assets = project.join("Assets");
+    let (folder, note) = if !assets.join(DEST).join(&name).exists()
+        && assets.join(OLD_DEST.0).join(&name).is_dir()
+    {
+        OLD_DEST
+    } else {
+        (DEST, NOTE)
+    };
+    let rel_dir = format!("Assets/{folder}/{name}");
+    let dest = assets.join(folder).join(&name);
     let flag = |k: &str| args.get(k).and_then(Value::as_bool).unwrap_or(false);
     let (overwrite, add_gltfast, verify, open, plan_only) = (
         flag("overwrite"),
@@ -281,7 +292,7 @@ pub(crate) fn unity(args: &Value) -> Result<Value> {
         std::fs::copy(src, dst)?;
     }
     std::fs::write(
-        dest.join("gaussiancraft.json"),
+        dest.join(note),
         serde_json::to_vec_pretty(&json!({
             "made_by": "gaussiancraft export target=unity3d",
             "splat": splat_file.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()),
@@ -291,7 +302,7 @@ pub(crate) fn unity(args: &Value) -> Result<Value> {
             "collider_source": ins.mesh.as_ref().map(|p| p.to_string_lossy().into_owned()),
             "collider_format": "glTF binary (Y up); imports with com.unity.cloud.gltfast",
         }))
-        .map_err(|e| Error::Invalid(format!("cannot write gaussiancraft.json: {e}")))?,
+        .map_err(|e| Error::Invalid(format!("cannot write {note}: {e}")))?,
     )?;
     let gltfast_added = if add_gltfast {
         ensure_gltfast(&manifest)?
@@ -456,6 +467,44 @@ mod tests {
             "the folder itself is not a file"
         );
         assert_eq!(r["errors"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_scene_exported_by_splatcraft_is_updated_where_it_is() {
+        let _g = crate::ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let d = tempfile::tempdir().unwrap();
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path().join("data"));
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
+        let p = fake_project(d.path());
+        let assets = p.join("Assets");
+        let old = assets.join("SplatCraft").join("room");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("splatcraft.json"), "{}").unwrap();
+        let export = |name: &str, overwrite: bool| {
+            let splat = d.path().join(format!("{name}.ply"));
+            let splat = splat.to_string_lossy();
+            crate::dispatch(
+                "synth",
+                &json!({"path": splat, "count": 20, "sh_degree": 0, "seed": 1, "overwrite": true}),
+            )
+            .unwrap();
+            crate::dispatch(
+                "export",
+                &json!({"target": "unity3d", "input": splat, "project": p.to_string_lossy(),
+                        "overwrite": overwrite}),
+            )
+        };
+        assert!(export("room", false).is_err(), "it exists already");
+        export("room", true).unwrap();
+        assert!(old.join("room.ply").is_file());
+        let note = std::fs::read_to_string(old.join("splatcraft.json")).unwrap();
+        assert!(note.contains("room.ply"), "{note}");
+        assert!(!old.join("gaussiancraft.json").exists());
+        assert!(!assets.join("GaussianCraft").exists(), "no second copy");
+        export("garden", false).unwrap();
+        assert!(assets.join("GaussianCraft").join("garden").is_dir());
     }
 
     #[test]

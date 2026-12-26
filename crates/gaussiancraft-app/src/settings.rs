@@ -899,7 +899,10 @@ fn data_tab(ui: &mut egui::Ui, stored: Option<&Result<Value, String>>) {
             "4500",
         ),
     ] {
-        let value = std::env::var(var).unwrap_or_else(|_| format!("{default} (default)"));
+        let value = gaussiancraft_core::env_var(var).map_or_else(
+            || format!("{default} (default)"),
+            |v| v.to_string_lossy().into_owned(),
+        );
         ui.label(format!("{var}: {value}"));
         ui.small(meaning);
     }

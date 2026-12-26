@@ -7,6 +7,10 @@
 //! and the new one holds nothing yet, it stays in use: a small file
 //! `location.txt` in the new folder names it. Nothing is copied, moved or lost,
 //! and the spend ledger keeps counting.
+//!
+//! GaussianCraft was called SplatCraft before. What that program kept is used the
+//! same way: its `splatcraft` folder, or the `data` folder beside its installed
+//! copy.
 
 use std::path::{Path, PathBuf};
 
@@ -14,6 +18,10 @@ use crate::error::{Error, Result};
 use crate::paths;
 
 const POINTER: &str = "location.txt";
+/// The folder SplatCraft used.
+const OLD_NAME: &str = "splatcraft";
+/// What the window keeps in its folder. These say nothing about where data is.
+const LOOKS: [&str; 3] = ["skin.json", "locale.json", "chat"];
 
 fn env_dir(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
@@ -80,33 +88,76 @@ fn older() -> Vec<PathBuf> {
     found
 }
 
+/// True when the program's own folder holds more than what the window keeps there.
+fn holds_data(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| !LOOKS.iter().any(|l| e.file_name() == *l))
+    })
+}
+
+/// The folder a `location.txt` names, if `home` has one.
+fn pointed(home: &Path) -> Result<Option<PathBuf>> {
+    let pointer = home.join(POINTER);
+    let Ok(text) = std::fs::read_to_string(&pointer) else {
+        return Ok(None);
+    };
+    let named = PathBuf::from(text.trim());
+    if named.is_absolute() && named.is_dir() {
+        return Ok(Some(named));
+    }
+    Err(Error::NotFound(format!(
+        "the data folder '{}' named in {} is not there; connect its drive, or delete that file to start with a new folder",
+        named.display(),
+        pointer.display()
+    )))
+}
+
+/// What SplatCraft used for the same user. These are fixed places in the user's
+/// own application data, so an agent may use them too.
+fn of_splatcraft(home: &Path) -> Result<Option<PathBuf>> {
+    let old = home.with_file_name(OLD_NAME);
+    if let Some(named) = pointed(&old)? {
+        return Ok(Some(named));
+    }
+    if holds_data(&old) {
+        return Ok(Some(old));
+    }
+    let installed = home.with_file_name("Programs").join(OLD_NAME).join("data");
+    Ok(Some(installed).filter(|d| is_ours(d)))
+}
+
 /// The folder in use, given the new place and folders of earlier versions.
 fn choose(home: &Path, older: &[PathBuf], may_adopt: bool) -> Result<PathBuf> {
-    let pointer = home.join(POINTER);
-    if let Ok(text) = std::fs::read_to_string(&pointer) {
-        let named = PathBuf::from(text.trim());
-        if named.is_absolute() && named.is_dir() {
-            return Ok(named);
-        }
-        return Err(Error::NotFound(format!(
-            "the data folder '{}' named in {} is not there; connect its drive, or delete that file to start with a new folder",
-            named.display(),
-            pointer.display()
-        )));
+    if let Some(named) = pointed(home)? {
+        return Ok(named);
     }
-    if let (true, false, Some(old)) = (may_adopt, is_ours(home), older.first()) {
+    let previous = if holds_data(home) {
+        None
+    } else {
+        of_splatcraft(home)?
+    };
+    let found = match previous {
+        Some(p) => Some(p),
+        None if may_adopt && !is_ours(home) => older.first().cloned(),
+        None => None,
+    };
+    let Some(old) = found else {
+        return Ok(home.to_path_buf());
+    };
+    if may_adopt {
         std::fs::create_dir_all(home)?;
-        std::fs::write(&pointer, format!("{}\n", old.display()))?;
-        return Ok(old.clone());
+        std::fs::write(home.join(POINTER), format!("{}\n", old.display()))?;
     }
-    Ok(home.to_path_buf())
+    Ok(old)
 }
 
 /// The data folder. Not a user path: the folders given to an agent do not
 /// apply to it, and an agent never makes GaussianCraft take over a found folder.
 pub fn data_dir() -> Result<PathBuf> {
     let agent = paths::automation_roots().is_some();
-    if let Some(raw) = env_dir("GAUSSIANCRAFT_DATA") {
+    if let Some(raw) = crate::env_var("GAUSSIANCRAFT_DATA").map(PathBuf::from) {
         return if agent {
             Ok(std::path::absolute(raw)?)
         } else {
@@ -116,9 +167,30 @@ pub fn data_dir() -> Result<PathBuf> {
     choose(&default_dir()?, &older(), !agent)
 }
 
+/// Copies the skin and the language that were chosen in SplatCraft, once. The
+/// shared window code keeps both in `<LOCALAPPDATA>/<app>`, so this looks there.
+pub fn keep_window_settings() {
+    let base = env_dir("LOCALAPPDATA").unwrap_or_else(|| PathBuf::from("."));
+    copy_looks(&base.join(OLD_NAME), &base.join("gaussiancraft"));
+}
+
+/// Failing costs the user a colour scheme, no more, so it is not reported.
+fn copy_looks(old: &Path, new: &Path) {
+    for name in ["skin.json", "locale.json"] {
+        let (from, to) = (old.join(name), new.join(name));
+        if from.is_file() && !to.exists() {
+            let _ = std::fs::create_dir_all(new);
+            let _ = std::fs::copy(from, to);
+        }
+    }
+}
+
 /// Data folders of earlier versions that are not in use, so they can be named.
 pub fn unused_older(in_use: &Path) -> Vec<String> {
-    older()
+    let previous = default_dir().and_then(|home| of_splatcraft(&home));
+    let mut found = older();
+    found.extend(previous.ok().flatten().filter(|p| !found.contains(p)));
+    found
         .into_iter()
         .filter(|d| !paths::within(d, in_use))
         .map(|d| d.to_string_lossy().into_owned())
@@ -166,6 +238,40 @@ mod tests {
             choose(&home, &[], true).is_err(),
             "a missing folder is said, not replaced"
         );
+    }
+
+    #[test]
+    fn the_chosen_skin_comes_along_once() {
+        let d = tempfile::tempdir().unwrap();
+        let (old, new) = (d.path().join("splatcraft"), d.path().join("gaussiancraft"));
+        copy_looks(&old, &new);
+        assert!(!new.exists(), "a new user gets no empty folder");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("skin.json"), "old").unwrap();
+        copy_looks(&old, &new);
+        let skin = |dir: &Path| std::fs::read_to_string(dir.join("skin.json")).unwrap();
+        assert_eq!(skin(&new), "old");
+        std::fs::write(new.join("skin.json"), "new").unwrap();
+        copy_looks(&old, &new);
+        assert_eq!((skin(&new).as_str(), skin(&old).as_str()), ("new", "old"));
+        assert_eq!(
+            choose(&new, &[], true).unwrap(),
+            new,
+            "a skin alone is no data folder"
+        );
+    }
+
+    #[test]
+    fn data_already_kept_under_the_new_name_wins() {
+        let d = tempfile::tempdir().unwrap();
+        let (old, new) = (d.path().join("splatcraft"), d.path().join("gaussiancraft"));
+        for f in [&old, &new] {
+            std::fs::create_dir_all(f.join("worlds")).unwrap();
+        }
+        assert_eq!(choose(&new, &[], true).unwrap(), new);
+        std::fs::remove_dir_all(&new).unwrap();
+        assert_eq!(choose(&new, &[], false).unwrap(), old, "an agent uses it");
+        assert!(!new.exists(), "but writes nothing down");
     }
 
     #[test]

@@ -193,7 +193,7 @@ fn describe(p: &Plan) -> Vec<Value> {
 }
 
 pub(crate) fn supervisor_exe() -> Result<PathBuf> {
-    if let Some(p) = std::env::var_os("GAUSSIANCRAFT_CLI").filter(|v| !v.is_empty()) {
+    if let Some(p) = crate::env_var("GAUSSIANCRAFT_CLI") {
         return Ok(PathBuf::from(p));
     }
     let me = std::env::current_exe()?;
