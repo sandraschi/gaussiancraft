@@ -4,10 +4,15 @@
 |---|---|
 | F1 | Help for what is in front |
 | Ctrl+O | Open a splat |
-| Ctrl+K | Command palette |
+| Ctrl+S | Save a copy (asks for a name when no output is set) |
+| Ctrl+Shift+S | Save a copy as |
+| Ctrl+E | Save a picture (PNG) |
+| Ctrl+W | Close the scene |
+| Ctrl+Q | Quit |
+| Ctrl+K | Command palette (Enter runs the first command) |
 | Ctrl+J | Chat |
 | Ctrl+, | Settings |
-| Ctrl+Z | Undo the last edit in the window |
+| Ctrl+Z, Ctrl+Y | Undo, redo file fields and edit steps (files on disk are not touched) |
 | Ctrl + mouse wheel | Zoom the whole window |
 | Mouse drag | Orbit the camera |
 | Mouse wheel | Zoom the camera |

@@ -1,8 +1,14 @@
 # splatcraft
 
-**View and edit Gaussian splats on your own PC.** Open PLY and SPZ files, orbit around them, crop, clean up, merge, convert, and render stills.
+**View and edit Gaussian splats on your own PC.** Open PLY, SPZ and SPLAT files, look around, crop, clean up, merge, convert, and save pictures, also with a transparent background.
+
+Making a *new* splat from photos, video or text is not built in: SplatCraft plans and runs separate programs for it (FFmpeg, COLMAP, Brush, ml-sharp, TRELLIS.2, which you install yourself) or sends the job to World Labs, a paid online service. No full training run has been completed with it yet.
 
 **[Download for Windows](https://github.com/sandraschi/splatcraft/releases/latest)** (free, open source, no account; the `setup.exe` needs no admin rights)
+
+![SplatCraft window with the sample scene: a striped lighthouse on a green island, made of splats](docs/images/sample.png)
+
+*The sample scene. It is drawn by SplatCraft's own code and opens with one click from the welcome screen.*
 
 ![splatcraft window with a photorealistic potted plant made of 113,648 splats, tools on the left, inspector on the right](docs/images/app-dark.png)
 
@@ -13,7 +19,7 @@
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio-purple)
 ![ArtCraft harness](https://img.shields.io/badge/ArtCraft-harness-green)
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/splatcraft/releases/download/v0.4.0/splatcraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/splatcraft/releases/download/v0.4.0/splatcraft-manual-v0.4.0.pdf) ([source files](docs/booklet/)).
+> **Owner's Manual for version 0.4.0** (it does not describe the 0.5.0 window yet): download the [**EPUB 3 e-book**](https://github.com/sandraschi/splatcraft/releases/download/v0.4.0/splatcraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/splatcraft/releases/download/v0.4.0/splatcraft-manual-v0.4.0.pdf) ([source files](docs/booklet/)).
 
 Pure-Rust toolkit for Gaussian splats, built on the ArtCraft 3-tier pattern.
 
@@ -25,7 +31,7 @@ Tell Claude, Cursor, Antigravity, or OpenCode: **Install splatcraft from github 
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1
 ```
 
-Installs the Windows app and the CLI (Start Menu shortcut, CLI on the user PATH). `-RegisterClients` also registers the MCP exe with the IDEs that are installed. `-Clients cursor,claude-desktop` limits that list. `-Mcpb` installs the Claude Desktop extension bundle.
+Installs the Windows app and the CLI (Start Menu shortcut, CLI on the user PATH). `-RegisterClients -ReadRoot <folder> -WriteRoot <folder>` also registers the MCP exe with the IDEs that are installed; an agent can use only those two folders. `-Clients cursor,claude-desktop` limits that list. `-Mcpb` installs the Claude Desktop extension bundle.
 
 More paths: [INSTALL.md](INSTALL.md).
 
@@ -35,22 +41,27 @@ Desktop, build from source, manual MCP config. mcpb is not Python-only; its mani
 packed, not yet install-tested in Claude Desktop). Training additionally needs ffmpeg, COLMAP
 and Brush, which are not bundled.
 
-**Status: Tier 5 code complete. A published 113,648-splat capture has been rendered to PNG. A first local training run is still pending.** What works today, and
+**Status: beta, used and tested on Windows.** The tests also run on Linux. A published 113,648-splat capture has been rendered to PNG. A first local training run is still pending. What works today, and
 nothing else is claimed:
 
 - Read and write binary PLY (3DGS layout, SH degree 0 to 3).
 - Read SPZ v2, v3 and v4, write SPZ v3 (default) or v4 (zstd, via spz_version 4). SH degree 4 returns a clear unsupported error.
+- Read and write `.splat` (the 32-byte web format, degree 0) with our own code.
 - `inspect`: count, bounding box, SH degree, opacity and scale stats, non-finite count.
-- `convert`: PLY <-> SPZ, atomic write, no overwrite unless asked.
+- `convert`: between PLY, SPZ and SPLAT, atomic write, no overwrite unless asked. It warns when the
+  target format loses something, and refuses positions that SPZ cannot hold. `.sog`, `.ksplat` and
+  splat `.glb` need the separate program splat-transform. Nothing is ever downloaded for that
+  without a clear yes: a question in the window, `--allow-download` on the command line.
 - `engine_status`: honest up/down for brush, ns-train, colmap, ffmpeg, splat-transform, bunx.
   Looks at env overrides, PATH and the tools dir; nothing is executed or version-checked.
 - `edit`: ordered step pipeline: `crop` (box, optional invert), `prune` (min opacity, max scale,
   non-finite), `transform` (translate, uniform scale, axis-angle rotation), `reduce_sh`.
+  A misspelt key and a step that leaves nothing are errors.
   Edits run in RDF. Rotating splats that carry SH degree > 0 is refused, because SH rotation
   is not built; run `reduce_sh` to degree 0 first.
 - `merge`: 2 to 64 files, mixed PLY/SPZ, frames unified, SH reduced to the lowest degree.
-- `render`: headless GPU PNG still (wgpu-3dgs-viewer, auto-framed orbit camera, opaque black
-  background). Reports `unsupported` when no GPU adapter exists. On 2026-11-14 this drew
+- `render`: headless GPU PNG still (wgpu-3dgs-viewer, auto-framed orbit camera, black or
+  transparent background). Reports `unsupported` when no GPU adapter exists. On 2026-11-14 this drew
   Marcel Padilla's houseplant capture (CC-BY-4.0, 113,648 splats) to
   `docs/screenshots/plant-front.png`. That file is a published capture rendered here, not a
   scan trained on this machine.
@@ -72,16 +83,15 @@ nothing else is claimed:
   texturecraft bridge JSON beside the output. Saturated splats are unchanged.
 - `recipe`: offline democraft runs `info`, `convert`, `collider`, and `recolor`.
 - `trellis`: one object photo to a TRELLIS.2 textured GLB (`plan` is dry, `start` is a detached job). Resolution 512, 1024, or 1536. This is a mesh, not a splat, so the viewport does not open it. The official model install is Linux with a 24GB NVIDIA GPU. `SPLATCRAFT_TRELLIS2` can point at another runner with the same arguments. fal.ai is not used.
-- Live viewport in the egui app: type a path, press Load, drag to orbit, wheel to zoom,
-  double-click to reset. It draws through an egui-wgpu paint callback using the same
-  `LiveScene` code as the headless `render`. Verified so far: it compiles, the app starts on
-  the wgpu backend, and the shared scene path passes the GPU render test. Mouse feel (drag
-  direction, zoom speed) and colour on the window surface have not been judged by eye yet.
+- Desktop app: open and save with the system dialogs or drop files on the window, drag to orbit,
+  wheel to zoom, double-click to reset. Large files load in the background. It draws through an egui-wgpu paint callback using the same
+  `LiveScene` code as the headless `render`. Its pictures were
+  checked by eye; there is no pan or fly camera yet.
 - MCP stdio server and CLI over one dispatch bus; egui host with `--smoke`.
 
 Spend guard for `worlds`: `generate` is a dry run unless `confirm_spend` is true. Each
 confirmed submit (about 1500 API credits for `marble-1.1`) is appended to
-`marble-ledger.jsonl` in `SPLATCRAFT_DATA` (default `./data`, gitignored) only after the POST
+`marble-ledger.jsonl` in the data folder (`SPLATCRAFT_DATA`, default `%LOCALAPPDATA%\splatcraft`) only after the POST
 succeeds. A cumulative cap (`SPLATCRAFT_MARBLE_CAP`, default 4500) refuses further submits;
 a per-call `max_credits` can lower it but never raise it. The key comes from
 `WORLDLABS_API_KEY` or, if that is unset, from the Windows Credential Manager (store it with
@@ -94,7 +104,7 @@ marble.worldlabs.ai web credits (check platform.worldlabs.ai).
 
 The Rust code plans, launches and supervises; the heavy work is done by external programs:
 ffmpeg (frame extraction), COLMAP (structure from motion) and Brush (the trainer, Rust).
-Nerfstudio (Python) and splat-transform (via bunx) are only detected, never required.
+Nerfstudio (Python) and splat-transform are only detected, never required.
 
 - Inputs: exactly one of `video`, `images_dir`, `dataset`. Plus `output` (.ply or .spz),
   `name`, `overwrite`, `target_frames` (150), `max_resolution` (1600), `iters` (10000),
@@ -115,9 +125,8 @@ Nerfstudio (Python) and splat-transform (via bunx) are only detected, never requ
 Where the tools are found (first hit wins): env override `SPLATCRAFT_BRUSH`, `_NS_TRAIN`,
 `_COLMAP`, `_FFMPEG`, `_FFPROBE`, `_SPLAT_TRANSFORM`, `_BUNX` (a set but wrong override means
 "not found", no fallback), then PATH, then the tools dir `SPLATCRAFT_TOOLS` (default
-`./tools`; `<tool>/bin` then `<tool>`). On this machine the tools dir is
-`D:\Dev\tools\splatcraft` (brush, colmap). Without `SPLATCRAFT_TOOLS` those two report down
-even though the files are there. ffmpeg is on PATH. `SPLATCRAFT_CLI` overrides the supervisor binary.
+`tools` beside the program; `<tool>/bin` then `<tool>`), which can also be set in Settings.
+`SPLATCRAFT_CLI` overrides the supervisor binary.
 
 `mesh` writes a GLB box collider from the finite positions in a splat file. `recolor`
 tints near-grey splats with `pastoral`, `cyberpunk`, or `ova` and writes a texturecraft
@@ -140,7 +149,9 @@ cargo run -p splatcraft-mcp -- recolor --input a.ply --output tinted.ply --recip
 cargo run -p splatcraft-mcp -- recipe collider --out ./out
 cargo run -p splatcraft-mcp -- train --args "@plan.json"   # {"action":"plan","video":"clip.mp4","output":"out.ply"}
 cargo run -p splatcraft-mcp -- trellis --args "@photo.json" # {"action":"plan","image":"object.png","resolution":512}
-cargo run -p splatcraft-mcp -- mcp        # MCP stdio server
+cargo run -p splatcraft-mcp -- synth --scene lighthouse --path sample.spz
+cargo run -p splatcraft-mcp -- render --input sample.spz --output a.png --pitch-deg -18 --transparent
+cargo run -p splatcraft-mcp -- mcp --automation-read-root in --automation-write-root out  # MCP stdio server
 cargo run -p splatcraft --bin splatcraft  # desktop host
 ```
 
@@ -149,8 +160,18 @@ which strips inner double quotes).
 
 MCP tools: `splat_inspect`, `splat_convert`, `splat_edit`, `splat_merge`, `splat_render`,
 `splat_worlds`, `splat_train`, `splat_engine_status`, `splat_mesh`, `splat_recolor`,
-`splat_recipe`, `splat_trellis`, `splat_synth`.
-Set `SPLATCRAFT_ROOT` to confine all paths to a directory.
+`splat_recipe`, `splat_trellis`, `splat_synth` and 16 more.
+The server does not start without its two folders. An agent reads only inside them and writes only
+inside the write folder, also when a link points elsewhere. `SPLATCRAFT_ROOT` confines the command
+line in the same way.
+
+## Your data
+
+Settings, jobs, fetched worlds and the spend ledger are kept in `%LOCALAPPDATA%\splatcraft`
+(Linux `~/.local/share/splatcraft`, macOS `~/Library/Application Support/splatcraft`).
+Up to 0.4.0 it was a `data` folder beside the program or the current folder. When SplatCraft finds
+such a folder and the new place is empty, it goes on using the old one; nothing is moved or deleted.
+Uninstalling leaves your data in place.
 
 ## Plan (one row is about an hour of agent work)
 

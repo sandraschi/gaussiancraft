@@ -6,7 +6,12 @@
   colour, fixed-point positions). Versions 2, 3 and 4 are read; version 3 is
   written by default and version 4 (zstd) with spz_version 4. SH degree 4
   is not supported and says so.
+- **SPLAT**: the simple 32-byte format of early web viewers. No view-dependent colour, 8-bit
+  colour and rotation. Read and written.
+- **SOG, KSPLAT, splat GLB**: need the separate program splat-transform by PlayCanvas. If it is
+  not installed, splatcraft asks before anything is downloaded.
 - **GLB**: the collider mesh that comes with Marble worlds, or that `mesh` builds. Y up.
 
 `convert` turns one splat format into the other. It writes atomically and does not
-overwrite an existing file unless you allow it.
+overwrite an existing file unless you allow it. When the new format cannot hold everything, the
+reply says what was lost; splats too far from the origin for SPZ are refused, not moved.

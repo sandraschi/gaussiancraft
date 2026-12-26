@@ -79,12 +79,14 @@ the shared rules above were added from storytold/craft-contrib `standards/app-ag
   host in shipped code. Helpers and apps start directly through `launch::spawn`; process
   checks use the `sysinfo` crate, not `tasklist`. External tools (Blender, Unity, Godot,
   FFmpeg, COLMAP, Brush) are started by the path the user configured or found on `PATH`.
-  `bunx @playcanvas/splat-transform` is a package runner started only when the user asks
-  for a format we do not decode ourselves.
+  `bunx @playcanvas/splat-transform` (pinned version, `ops::SPLAT_TRANSFORM_PACKAGE`) downloads
+  a program: it is started only with `allow_download`, which the user gives as a flag or as the
+  answer to a question in the window. Without it the op returns `needs_download`.
 - **Agent entry point (rule 18):** `splatcraft-cli mcp` refuses to start without
   `--automation-read-root` and `--automation-write-root`; user paths are read inside
   either and written only inside the write root (`paths::resolve`, `paths::resolve_out`,
-  `paths::writable`). The app's own data folder is not a user path.
+  `paths::writable`). Links, junctions, hard links, streams and device names that lead outside
+  are refused; the real place is checked, not the text. The app's own data folder is not a user path.
 - **Feature names (rule 22):** `docs/feature-names.md`, enforced by
   `crates/splatcraft-core/tests/it/naming.rs`.
 - **Departures, with reasons:**
@@ -113,7 +115,7 @@ so tools that write files must emit LF. After bulk writes, check:
 
 | Crate | Tier | Role |
 |---|---|---|
-| `splat-formats` | lib | PLY and SPZ codecs, stats, synthetic data. No I/O policy. |
+| `splat-formats` | lib | PLY, SPZ and .splat codecs, stats, synthetic data, the sample scene. No I/O policy. |
 | `splat-ops` | lib | Pure edit ops: crop, prune, transform, merge, reduce_sh |
 | `splat-view` | lib | `LiveScene` (GPU upload, camera, compute, draw) via wgpu-3dgs-viewer 0.8 (wgpu 30, same as egui-wgpu 0.37); headless `render` and the egui viewport both use it |
 | `splat-worlds` | lib | Marble API client behind a `Transport` trait, JSONL spend ledger, credit cap (reqwest blocking, rustls) |
@@ -138,6 +140,11 @@ Check alignment with an off-centre splat: a centred one hides a flipped axis.
 
 ### Rules
 
+- The data folder comes from `datadir::data_dir()` only (not from the current folder).
+- The window never blocks: long calls go through `SplatApp::run_op`, loading through
+  `load_scene` (`crates/splatcraft-app/src/app/work.rs`). Every field needs a name; the
+  window tests fail without one.
+- App icon and sample scene are drawn by code in this repository (`make_icon.rs`, `sample.rs`).
 - Workspace lints deny `unwrap_used`, `expect_used`, `panic`, `unimplemented`, `todo`.
   Tests may `#![allow]` unwrap/expect.
 - stdout of the MCP server is 100% JSON-RPC. Logs go to stderr.

@@ -9,16 +9,14 @@ Gemini CLI, Codex, OpenCode, Windsurf) and say:
 
 > Install splatcraft from github sandraschi.
 
-The agent should read this file and follow the "Agent install steps" section below. Before
-v0.1.0 is published as a GitHub release, this builds from source, so it needs the Rust
-toolchain (the agent installs it if you agree). Once a release exists, the agent prefers the
-prebuilt executables and skips the build.
+The agent should read this file and follow the "Agent install steps" section below. It prefers
+the prebuilt executables and skips the build.
 
 ## Option B: prebuilt executables
 
 1. Open [Releases](https://github.com/sandraschi/splatcraft/releases/latest).
 2. Download `splatcraft.exe` (desktop app), `splatcraft-cli.exe` (CLI and MCP server,
-   `splatcraft-cli.exe mcp`) and `SHA256SUMS.txt`, verify the hashes.
+   `splatcraft-cli.exe mcp` with its two folders) and `SHA256SUMS.txt`, verify the hashes.
 3. Put both in one folder of your choice. They are self-contained; nothing to unpack.
 
 Stable download URLs: `https://github.com/sandraschi/splatcraft/releases/latest/download/splatcraft-cli.exe`
@@ -52,8 +50,8 @@ Binaries land in `target\release\`. To build the release assets and the `.mcpb` 
 
 ## Option E: register the MCP server by hand (any agentic IDE)
 
-Every host launches the same thing: `splatcraft-cli.exe` with the single argument `mcp`
-(MCP over stdio). Only the config file and its shape differ. In the examples, replace
+Every host launches the same thing: `splatcraft-cli.exe mcp` with the two folders the agent may
+use (MCP over stdio). Only the config file and its shape differ. In the examples, replace
 `C:/path/to/splatcraft-cli.exe` with the real absolute path (forward slashes work on Windows
 and avoid JSON escaping). `SPLATCRAFT_TOOLS` is optional and only matters for `train`.
 Restart or reload the host after editing, then check that the tools list shows
@@ -237,8 +235,7 @@ Its log is `<data>/serve.log`. Use `--port` if 11093 is taken.
 For an AI agent asked to install splatcraft. Follow in order, stop and report on any failure,
 and do not improvise around errors.
 
-1. Ask the user where to install (default `D:\Dev\repos\splatcraft` on this owner's machine,
-   otherwise a folder of their choice) and whether they want training support (the external
+1. Ask the user where to install (a folder of their choice) and whether they want training support (the external
    engines, roughly 550 MB). Do not download engines unless they say yes.
 2. Check for a published release: `gh release view --repo sandraschi/splatcraft` or the
    GitHub releases page. If one exists, download `splatcraft.exe`, `splatcraft-cli.exe` and

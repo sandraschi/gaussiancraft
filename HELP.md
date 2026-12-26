@@ -1,6 +1,6 @@
 # SplatCraft Help & Operator Guide
 
-Pure-Rust Gaussian splat toolkit (`PLY`, `SPZ v2/v3/v4`), edit pipeline, headless & live `wgpu` 3DGS renderer, World Labs Marble client with hard spend cap, detached video-to-splat training supervisor (`ffmpeg` -> `COLMAP` -> `Brush`), and TRELLIS.2 sidecar planner.
+Pure-Rust Gaussian splat toolkit (`PLY`, `SPZ v2/v3/v4`, `SPLAT`), edit pipeline, headless & live `wgpu` 3DGS renderer, World Labs Marble client with hard spend cap, detached video-to-splat training supervisor (`ffmpeg` -> `COLMAP` -> `Brush`), and TRELLIS.2 sidecar planner.
 
 ## Help topics
 
@@ -20,7 +20,7 @@ The same topics open inside the app with F1 or Help > Help Topics.
 
 ## 1. Get Started
 
-1. **Check External Tools**: Run `splatcraft-cli engines` (or `cargo run -p splatcraft-mcp -- engines`) to check presence of `brush`, `colmap`, `ffmpeg`, `ns-train`, `splat-transform`, and `bunx` (set `SPLATCRAFT_TOOLS` if tools live outside `PATH`, e.g. `D:\Dev\tools\splatcraft`).
+1. **Check External Tools**: Run `splatcraft-cli engines` (or `cargo run -p splatcraft-mcp -- engines`) to check presence of `brush`, `colmap`, `ffmpeg`, `ns-train`, `splat-transform`, and `bunx` (set `SPLATCRAFT_TOOLS` if tools live outside `PATH`).
 2. **Inspect & Convert a Splat**:
    ```powershell
    splatcraft-cli inspect --path scene.ply
@@ -31,7 +31,7 @@ The same topics open inside the app with F1 or Help > Help Topics.
    splatcraft-cli edit --input a.ply --output b.spz --steps "@steps.json"
    splatcraft-cli render --input a.ply --output a.png --yaw-deg 30
    ```
-4. **Open the Live 3D Viewport**: Run `splatcraft` (`cargo run -p splatcraft --bin splatcraft`), enter a `.ply`/`.spz` path, click **Load**, drag to orbit, scroll to zoom, double-click to reset.
+4. **Open the Live 3D Viewport**: Run `splatcraft` (`cargo run -p splatcraft --bin splatcraft`), press **Open...** or drop a `.ply`, `.spz` or `.splat` file on the window, drag to orbit, scroll to zoom, double-click to reset.
 5. **Plan a Training Run (Dry Run First)**:
    ```powershell
    splatcraft-cli train --args "@plan.json"   # {"action":"plan","video":"clip.mp4","output":"out.ply"}
@@ -42,7 +42,8 @@ The same topics open inside the app with F1 or Help > Help Topics.
 - **World Labs Marble Spend Cap**: `worlds` `generate` is a dry run unless `confirm_spend: true`. Confirmed submits are logged to `marble-ledger.jsonl` and capped by `SPLATCRAFT_MARBLE_CAP` (default `4500` credits).
 - **Secret Isolation (`craft-secrets`)**: API keys come from `WORLDLABS_API_KEY` or Windows Credential Manager (`splatcraft-cli secret set worlds`). No MCP tool can read or write secrets.
 - **SH Rotation Guard**: Rotating splats with SH degree > 0 is explicitly refused until you run `reduce_sh` to degree 0 first.
-- **Path Confinement**: Set `SPLATCRAFT_ROOT` to restrict all file reads/writes beneath one directory.
+- **Path Confinement**: Set `SPLATCRAFT_ROOT` to restrict all file reads/writes beneath one directory. An agent (MCP) always gets one folder to read and one to write, and links out of them are refused.
+- **No Silent Download**: `.sog`, `.ksplat` and splat `.glb` need the separate program splat-transform. It is downloaded only after your yes in the window or with `--allow-download`.
 - **No Overwrite by Default**: `convert` writes atomically and refuses to overwrite unless explicitly requested.
 
 ## 3. Crate Documentation
@@ -53,11 +54,11 @@ The same topics open inside the app with F1 or Help > Help Topics.
 
 ## 4. Functions
 
-- **Formats**: read and write binary PLY (SH degree 0-3); read SPZ v2, v3 and v4, write v3 (v4 on
+- **Formats**: read and write binary PLY (SH degree 0-3) and SPLAT; read SPZ v2, v3 and v4, write v3 (v4 on
   request).
 - **Inspect and convert** splats, atomically and without overwriting.
 - **Edit**: crop, prune, transform, reduce SH degree; **merge** 2-64 files.
-- **Render** stills headless, and a live 3D viewport in the window.
+- **Render** stills headless, black or transparent background, and a live 3D viewport in the window.
 - **Train** from video: a planned and supervised ffmpeg, COLMAP and Brush run.
 - **World Labs Marble**: generate worlds behind a spend cap and a ledger.
 - **Studio**: collision mesh, recolor of grey splats, exports and VR hand-offs.
@@ -67,7 +68,7 @@ The same topics open inside the app with F1 or Help > Help Topics.
 
 ### In the window
 
-Run `splatcraft`, open a `.ply` or `.spz` (Ctrl+O), drag to orbit, scroll to zoom, double-click
+Run `splatcraft`. The welcome screen opens the sample scene or a file of yours (later: Ctrl+O). Drag to orbit, scroll to zoom, double-click
 to reset. F1 opens the help topics listed above.
 
 ### CLI

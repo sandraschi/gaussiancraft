@@ -1,6 +1,6 @@
 # Onboarding - splatcraft
 
-The app walks you through the same steps on first start (Help > Welcome Wizard re-runs it).
+The app walks you through the same steps under Help > Setup.
 
 ## What this is for
 
@@ -28,7 +28,7 @@ World Labs account; both are optional.
 
 ## First-timer setup steps
 
-1. Start splatcraft. The welcome wizard opens.
+1. Start splatcraft. The welcome screen opens; close it and open Help > Setup.
 2. **DIY engines**: Settings > DIY Engines > Tools folder > Browse, pick the folder with the
    tools, Save folder, Scan again. Check versions confirms each tool runs.
 3. **World Labs** (optional): on platform.worldlabs.ai create an API key and buy API credits.
@@ -36,7 +36,7 @@ World Labs account; both are optional.
    Check account. The key goes to the operating system's credential store and is never shown
    again.
 4. **Plex** (optional): run `splatcraft-cli secret set plex` and paste your Plex token.
-5. Open a splat (File > Open) or make the synthetic sample in the wizard's last step.
+5. Open a splat (File > Open) or the sample scene (File > Open Sample Scene).
 
 ## Pitfalls (read before you click Publish)
 
