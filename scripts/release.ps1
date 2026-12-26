@@ -171,17 +171,24 @@ Compress-Archive -Path $app, $cli -DestinationPath $zip -Force
 Write-Ok "launcher zip: $(Split-Path -Leaf $zip)"
 $assets += $zip
 if (-not $SkipMcpb) {
-    $bunx = Join-Path $env:USERPROFILE '.bun\bin\bunx.exe'
-    if (-not (Test-Path $bunx)) { $g = Get-Command bunx -ErrorAction SilentlyContinue; if ($g) { $bunx = $g.Source } else { Fail 'bunx not found' } }
-    $mcpbTool = '@anthropic-ai/mcpb@2.1.2'
+    # An installed packer of the pinned version is used as it is; otherwise bunx fetches that version.
+    $mcpbVersion = '2.1.2'
+    $packer = Get-Command mcpb.cmd -ErrorAction SilentlyContinue
+    if ($packer -and (& $packer.Source --version | Out-String).Trim() -eq $mcpbVersion) {
+        $packer = $packer.Source; $packArgs = @()
+    } else {
+        $packer = Join-Path $env:USERPROFILE '.bun\bin\bunx.exe'
+        if (-not (Test-Path $packer)) { $g = Get-Command bunx -ErrorAction SilentlyContinue; if ($g) { $packer = $g.Source } else { Fail 'neither mcpb nor bunx found' } }
+        $packArgs = @("@anthropic-ai/mcpb@$mcpbVersion")
+    }
     $mstage = Join-Path $Dist 'mcpb-stage'
     New-Item -ItemType Directory -Force $mstage | Out-Null
     $manifest = (Get-Content (Join-Path $RepoRoot 'mcpb\manifest.json') -Raw) -replace '__VERSION__', $Version
     [IO.File]::WriteAllText((Join-Path $mstage 'manifest.json'), $manifest, (New-Object Text.UTF8Encoding $false))
     Copy-Item $cli $mstage
     $mcpb = Join-Path $Dist "$RepoName-v$Version.mcpb"
-    & $bunx $mcpbTool validate (Join-Path $mstage 'manifest.json'); Need $LASTEXITCODE 'mcpb validate manifest'
-    & $bunx $mcpbTool pack $mstage $mcpb; Need $LASTEXITCODE 'mcpb pack'
+    & $packer @packArgs validate (Join-Path $mstage 'manifest.json'); Need $LASTEXITCODE 'mcpb validate manifest'
+    & $packer @packArgs pack $mstage $mcpb; Need $LASTEXITCODE 'mcpb pack'
     Remove-Item $mstage -Recurse -Force
     Write-Ok "mcpb: $([math]::Round((Get-Item $mcpb).Length / 1MB, 1)) MB"
     $assets += $mcpb
