@@ -416,9 +416,7 @@ mod tests {
                 *v *= 0.2;
             }
         }
-        for sc in &mut s.scales {
-            *sc = [-3.0; 3];
-        }
+        s.scales.fill([-3.0; 3]);
         s.opacities.fill(4.0);
         s
     }
