@@ -1,12 +1,14 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    splatcraft release: gates, release build, smoke, exes + per-user NSIS installer + launcher zip
-+ mcpb bundle, checksums.
+    splatcraft release: gates, release build, version check, smoke, exes + per-user NSIS
+    installer + launcher zip + mcpb bundle, checksums.
 
 .DESCRIPTION
-    Rust adaptation of the fleet release template. There is no Tauri, no PyInstaller sidecar
-    and no NSIS installer: the app is egui and ships as plain executables.
+    The programs are always rebuilt here, then asked for their version; the release stops when
+    one of them answers with another version than the workspace. The cargo target folder is
+    respected (CARGO_TARGET_DIR), so a program that is still running from target\release does
+    not block the build.
     By default this only BUILDS and STAGES artifacts in dist/. Nothing is tagged, pushed or
     uploaded unless -Publish is given. Exits at the first failed phase.
 
@@ -14,7 +16,7 @@
     Skip fmt, clippy and tests (they must have been run just before).
 
 .PARAMETER SkipInstaller
-Skip the per-user NSIS setup.exe.
+    Skip the per-user NSIS setup.exe.
 
 .PARAMETER SkipMcpb
     Skip the mcpb bundle.
@@ -45,12 +47,23 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $RepoName = Split-Path -Leaf $RepoRoot
 $Dist = Join-Path $RepoRoot 'dist'
+. (Join-Path $PSScriptRoot 'craft-common.ps1')
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 function Write-Phase { param([string]$m) Write-Host ''; Write-Host "=== $m ===" -ForegroundColor Cyan }
 function Write-Ok { param([string]$m) Write-Host "  [ok] $m" -ForegroundColor Green }
 function Write-Info { param([string]$m) Write-Host "  [..] $m" -ForegroundColor Gray }
 function Fail { param([string]$m) Write-Host "  [FAIL] $m" -ForegroundColor Red; throw $m }
+# Asks a program for its version. The answer must end with the workspace version, otherwise an
+# old build would be shipped under a new number (0.4.0 was: its programs answered 0.3.0).
+function Assert-ProgramVersion {
+    param([string]$Path, [string]$Expected)
+    $name = Split-Path -Leaf $Path
+    $answer = (& $Path --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { Fail "$name --version exited with code $LASTEXITCODE" }
+    if (($answer -split '\s+')[-1] -ne $Expected) { Fail "$name says '$answer', the workspace is $Expected" }
+    Write-Ok "$name is $Expected"
+}
 function Need { param([int]$code, [string]$step) if ($code -ne 0) { Fail "$step exited with code $code" } }
 
 # ---- Phase 0: preflight ------------------------------------------------------
@@ -100,15 +113,26 @@ if (-not $SkipGates) {
 # ---- Phase 2: release build + smoke -----------------------------------------
 Write-Phase 'Phase 2: release build and smoke'
 cargo build --release --workspace; Need $LASTEXITCODE 'release build'
-$app = Join-Path $RepoRoot 'target\release\splatcraft.exe'
-$cli = Join-Path $RepoRoot 'target\release\splatcraft-cli.exe'
+$binDir = Join-Path (Get-CraftTargetDir -RepoRoot $RepoRoot) 'release'
+$app = Join-Path $binDir 'splatcraft.exe'
+$cli = Join-Path $binDir 'splatcraft-cli.exe'
 foreach ($f in $app, $cli) { if (-not (Test-Path $f)) { Fail "missing build output: $f" } }
-& $app --smoke; Need $LASTEXITCODE 'splatcraft --smoke'
+foreach ($f in $app, $cli) { Assert-ProgramVersion $f $Version }
+# Piped, so PowerShell waits for the window program too.
+& $app --smoke | Out-Host; Need $LASTEXITCODE 'splatcraft --smoke'
 & $cli status | Out-Null; Need $LASTEXITCODE 'splatcraft-cli status'
 $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"release-smoke","version":"0"}}}'
-$resp = $init | & $cli mcp | Select-Object -First 1
+# An agent start needs its two folders (Craft rule 18): without them it must refuse.
+$prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+$init | & $cli mcp 2>$null | Out-Null; $bare = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+if ($bare -eq 0) { Fail 'splatcraft-cli mcp started without its folders' }
+$smokeRoot = Join-Path ([IO.Path]::GetTempPath()) "splatcraft-release-smoke-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Force $smokeRoot | Out-Null
+$resp = $init | & $cli mcp --automation-read-root $smokeRoot --automation-write-root $smokeRoot | Select-Object -First 1
+Remove-Item $smokeRoot -Recurse -Force -ErrorAction SilentlyContinue
 if ($resp -notmatch '"result"') { Fail "MCP initialize returned no result: $resp" }
-Write-Ok 'smoke: app, cli status, MCP initialize'
+Write-Ok 'smoke: app, cli status, MCP refuses without folders, MCP initialize'
 
 # ---- Phase 3: stage artifacts -----------------------------------------------
 Write-Phase 'Phase 3: artifacts'

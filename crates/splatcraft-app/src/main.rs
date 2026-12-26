@@ -2,6 +2,8 @@
 //!
 //! The GUI calls `splatcraft_core::dispatch` in-process. No ports, no network.
 #![forbid(unsafe_code)]
+// A desktop program: no console window beside it. Output still reaches a pipe or a file.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
@@ -75,6 +77,10 @@ fn shot_arg(args: &[String]) -> Result<Option<app::Shot>, String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("splatcraft {}", splatcraft_core::VERSION);
+        return;
+    }
     if args.iter().any(|a| a == "--help" || a == "-h") {
         eprintln!("usage: splatcraft [--smoke] [--open PATH] [--chat] [--screenshot PNG [--skin dark|light] [--view YAW,PITCH]]");
         eprintln!("  --smoke           headless checks, exit 0 on success");
