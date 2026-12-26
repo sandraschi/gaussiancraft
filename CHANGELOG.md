@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+
+The beta-readiness release: honest errors, no hidden downloads, a window that does what it says.
+
+New
+
+- Welcome screen with a sample scene, one click away: a lighthouse island drawn by SplatCraft's own code.
+- Open and save dialogs, drag and drop, "Open result", closing a scene, pictures from the current view.
+- Pictures with a transparent background (`render --transparent`).
+- `.splat` files are read and written by our own code.
+- App icon.
+
+Changed
+
+- Your data is kept in `%LOCALAPPDATA%\splatcraft` (and the usual places on Linux and macOS), not in a
+  `data` folder where the program was started. An older folder is found and goes on being used.
+- Nothing is downloaded without a clear yes. The version of splat-transform is pinned.
+- No online checks before you ask for them.
+- Loading and long calls no longer freeze the window.
+- An agent (MCP) cannot leave its two folders through links, junctions, hard links or special names, and
+  cannot raise the World Labs spend cap or change the tools folder.
+
+Fixed
+
+- The 0.4.0 programs reported 0.3.0. The release script now rebuilds and compares versions.
+- SPZ moved splats that were far from the origin. Precision is now chosen per file; what does not fit is refused.
+- Misspelt edit keys were ignored; a crop that left nothing counted as success. Both are errors now.
+- Menu entries that only wrote a status text work now or are gone.
+- The toolbar was cut off in the default window.
+- Negative camera angles work on the command line.
+
 ## 0.4.0 - 2026-12-24
 
 Changes since v0.3.0 (commit subjects, newest first):
@@ -24,7 +55,7 @@ Changes since v0.2.0 (commit subjects, newest first):
 - feat(spz): wire v4 through convert, CLI, MCP and worlds
 - feat(spz): native v4 (zstd) codec in splat-formats
 
-## Unreleased
+Details on SPZ v4 in 0.3.0:
 
 - feat(spz): read and write SPZ v4 (zstd container) with the pure-Rust ruzstd
   crate; v3 stays the default write version (`convert` takes spz_version 3|4,

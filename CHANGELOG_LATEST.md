@@ -1,3 +1,48 @@
+# SplatCraft v0.5.0
+
+The beta-readiness release: honest errors, no hidden downloads, a window that does what it says.
+
+New
+
+- Welcome screen with a sample scene, one click away: a lighthouse island drawn by SplatCraft's own code.
+- Open and save dialogs, drag and drop, "Open result", closing a scene, pictures from the current view.
+- Pictures with a transparent background (`render --transparent`).
+- `.splat` files are read and written by our own code.
+- App icon.
+
+Changed
+
+- Your data is kept in `%LOCALAPPDATA%\splatcraft` (and the usual places on Linux and macOS), not in a
+  `data` folder where the program was started. An older folder is found and goes on being used.
+- Nothing is downloaded without a clear yes. The version of splat-transform is pinned.
+- No online checks before you ask for them.
+- Loading and long calls no longer freeze the window.
+- An agent (MCP) cannot leave its two folders through links, junctions, hard links or special names, and
+  cannot raise the World Labs spend cap or change the tools folder.
+
+Fixed
+
+- The 0.4.0 programs reported 0.3.0. The release script now rebuilds and compares versions.
+- SPZ moved splats that were far from the origin. Precision is now chosen per file; what does not fit is refused.
+- Misspelt edit keys were ignored; a crop that left nothing counted as success. Both are errors now.
+- Menu entries that only wrote a status text work now or are gone.
+- The toolbar was cut off in the default window.
+- Negative camera angles work on the command line.
+
+Making new splats needs separate programs or a World Labs account, and no full training run has been
+completed yet. Known gaps: `docs/gaps.md`.
+
+## Install
+
+Download the per-user `splatcraft-0.5.0-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The exes are unsigned:
+Windows SmartScreen may ask, choose "More info" then "Run anyway".
+
+---
+
+_Previous release notes, kept for reference (full history in CHANGELOG.md):_
+
 # SplatCraft v0.4.0
 
 Changes since v0.3.0:
