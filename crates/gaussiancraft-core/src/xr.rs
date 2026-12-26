@@ -1,9 +1,9 @@
 //! Talks to XRCraft (sandraschi/xrcraft), which owns the Overte and Resonite
-//! drivers. splatcraft does not carry its own copies: it starts
+//! drivers. GaussianCraft does not carry its own copies: it starts
 //! `xrcraft-mcp mcp` and calls its tools over MCP stdio, so several calls
 //! (connect, then import) share one XRCraft session.
 //!
-//! XRCraft is found via `SPLATCRAFT_XRCRAFT` (a wrong override means not
+//! XRCraft is found via `GAUSSIANCRAFT_XRCRAFT` (a wrong override means not
 //! found), PATH, then the tools folder.
 
 use std::io::{BufRead, BufReader, Write};
@@ -22,7 +22,7 @@ const PROTOCOL: &str = "2025-06-18";
 
 pub fn find_xrcraft() -> Option<PathBuf> {
     locate(
-        "SPLATCRAFT_XRCRAFT",
+        "GAUSSIANCRAFT_XRCRAFT",
         &["xrcraft-mcp", "xrcraft-cli"],
         tools_dir().as_deref(),
     )
@@ -34,7 +34,7 @@ pub(crate) fn xrcraft_engine() -> Value {
         Some(p) => {
             json!({"engine": "xrcraft", "status": "up", "path": p.to_string_lossy(), "purpose": purpose})
         }
-        None => json!({"engine": "xrcraft", "status": "down", "override": "SPLATCRAFT_XRCRAFT",
+        None => json!({"engine": "xrcraft", "status": "down", "override": "GAUSSIANCRAFT_XRCRAFT",
                        "searched": ["xrcraft-mcp", "xrcraft-cli"], "purpose": purpose}),
     }
 }
@@ -90,7 +90,7 @@ impl XrSession {
         s.request(
             "initialize",
             json!({"protocolVersion": PROTOCOL, "capabilities": {},
-                   "clientInfo": {"name": "splatcraft", "version": crate::VERSION}}),
+                   "clientInfo": {"name": "gaussiancraft", "version": crate::VERSION}}),
             Duration::from_secs(20),
         )?;
         s.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))?;

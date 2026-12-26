@@ -77,7 +77,7 @@ pub fn recolor_op(args: &Value) -> Result<Value> {
     let (tinted, stats) = recolor::apply(&splats, recipe, grey_delta)?;
     let out_bytes = ops::save(&output, &tinted, fmt)?;
     let bridge_json = json!({
-        "schema": "splatcraft.texturecraft-bridge/1",
+        "schema": "gaussiancraft.texturecraft-bridge/1",
         "recipe": recipe.id,
         "tint_rgb": recipe.tint,
         "grey_delta": grey_delta,
@@ -150,7 +150,7 @@ fn recipe_info(out: &Path) -> Result<Value> {
     write_bytes(
         &report,
         format!(
-            "# SplatCraft inspect recipe\n\n- file: scene.ply\n- splats: {}\n- sh_degree: {}\n",
+            "# GaussianCraft inspect recipe\n\n- file: scene.ply\n- splats: {}\n- sh_degree: {}\n",
             inspected["splats"]["count"], inspected["splats"]["sh_degree"]
         )
         .as_bytes(),
@@ -178,7 +178,7 @@ fn recipe_convert(out: &Path) -> Result<Value> {
     write_bytes(
         &report,
         format!(
-            "# SplatCraft convert recipe\n\n- from: scene.ply ({} bytes)\n- to: scene.spz ({} bytes)\n",
+            "# GaussianCraft convert recipe\n\n- from: scene.ply ({} bytes)\n- to: scene.spz ({} bytes)\n",
             converted["input_bytes"], converted["output_bytes"]
         )
         .as_bytes(),
@@ -208,7 +208,7 @@ fn recipe_collider(out: &Path) -> Result<Value> {
     write_bytes(
         &report,
         format!(
-            "# SplatCraft collider recipe\n\n- scene: scene.ply\n- glb: collider.glb\n- finite: {}\n- triangles: {}\n",
+            "# GaussianCraft collider recipe\n\n- scene: scene.ply\n- glb: collider.glb\n- finite: {}\n- triangles: {}\n",
             built["finite"], built["triangles"]
         )
         .as_bytes(),
@@ -241,7 +241,7 @@ fn recipe_recolor(out: &Path) -> Result<Value> {
     write_bytes(
         &report,
         format!(
-            "# SplatCraft recolor recipe\n\n- recipe: pastoral\n- tinted: {}\n- bridge: {}\n",
+            "# GaussianCraft recolor recipe\n\n- recipe: pastoral\n- tinted: {}\n- bridge: {}\n",
             done["tinted"], done["bridge"]
         )
         .as_bytes(),
@@ -330,7 +330,7 @@ fn write_bytes(path: &Path, bytes: &[u8]) -> Result<u64> {
         }
     }
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".splatcraft-tmp");
+    tmp.push(".gaussiancraft-tmp");
     let tmp = PathBuf::from(tmp);
     std::fs::write(&tmp, bytes)?;
     if let Err(e) = std::fs::rename(&tmp, path) {
@@ -408,7 +408,7 @@ mod tests {
         .unwrap();
         assert_eq!(rec["tinted"], 16);
         let bridge = std::fs::read_to_string(d.path().join("t.texturecraft.json")).unwrap();
-        assert!(bridge.contains("splatcraft.texturecraft-bridge/1"));
+        assert!(bridge.contains("gaussiancraft.texturecraft-bridge/1"));
         assert!(bridge.contains("cyberpunk"));
 
         let listed = dispatch("recolor", &json!({"action": "list"})).unwrap();

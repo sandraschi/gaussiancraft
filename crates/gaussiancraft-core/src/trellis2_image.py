@@ -1,4 +1,4 @@
-"""One photo to a TRELLIS.2 textured GLB. Written into a job directory and run by splatcraft."""
+"""One photo to a TRELLIS.2 textured GLB. Written into a job directory and run by GaussianCraft."""
 
 import argparse
 import os

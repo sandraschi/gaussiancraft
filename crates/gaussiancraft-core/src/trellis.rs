@@ -48,29 +48,29 @@ fn image_ok(path: &Path) -> bool {
     )
 }
 
-/// Resolve the runner. A set but missing `SPLATCRAFT_TRELLIS2` does not fall
+/// Resolve the runner. A set but missing `GAUSSIANCRAFT_TRELLIS2` does not fall
 /// back to Python: the caller asked for that file.
 fn find_runner() -> Result<Runner> {
-    if let Some(raw) = std::env::var_os("SPLATCRAFT_TRELLIS2").filter(|v| !v.is_empty()) {
+    if let Some(raw) = std::env::var_os("GAUSSIANCRAFT_TRELLIS2").filter(|v| !v.is_empty()) {
         let p = PathBuf::from(&raw);
         if p.is_file() {
             return Ok(Runner::Program(p));
         }
         return Err(Error::Unsupported(format!(
-            "SPLATCRAFT_TRELLIS2 is set to '{}' and that file is missing",
+            "GAUSSIANCRAFT_TRELLIS2 is set to '{}' and that file is missing",
             p.display()
         )));
     }
     locate(
-        "SPLATCRAFT_PYTHON",
+        "GAUSSIANCRAFT_PYTHON",
         &["py", "python", "python3"],
         tools_dir().as_deref(),
     )
     .map(Runner::Python)
     .ok_or_else(|| {
         Error::Unsupported(
-            "no Python interpreter for TRELLIS.2. Set SPLATCRAFT_PYTHON, or set \
-             SPLATCRAFT_TRELLIS2 to a runner that accepts --image --output --pipeline --seed. \
+            "no Python interpreter for TRELLIS.2. Set GAUSSIANCRAFT_PYTHON, or set \
+             GAUSSIANCRAFT_TRELLIS2 to a runner that accepts --image --output --pipeline --seed. \
              The official model is Linux, an NVIDIA GPU with 24GB, CUDA 12.4, and \
              microsoft/TRELLIS.2-4B."
                 .into(),
@@ -104,7 +104,7 @@ pub(crate) fn trellis_engine() -> Value {
         Err(e) => json!({
             "engine": "trellis2",
             "status": "down",
-            "override": "SPLATCRAFT_TRELLIS2",
+            "override": "GAUSSIANCRAFT_TRELLIS2",
             "purpose": "one photo to a TRELLIS.2 textured GLB",
             "reason": e.to_string(),
         }),
@@ -185,7 +185,7 @@ fn plan_or_start(action: &str, args: &Value) -> Result<Value> {
     let mut notes = vec![
         "TRELLIS.2 writes a textured GLB. It is not a Gaussian splat, and the viewport opens .ply and .spz.".to_string(),
         format!("pipeline {pipeline} from resolution {resolution}, seed {seed}, weights microsoft/TRELLIS.2-4B"),
-        "Official install: Linux, NVIDIA GPU with 24GB, CUDA 12.4. A set SPLATCRAFT_TRELLIS2 replaces the bundled script.".to_string(),
+        "Official install: Linux, NVIDIA GPU with 24GB, CUDA 12.4. A set GAUSSIANCRAFT_TRELLIS2 replaces the bundled script.".to_string(),
     ];
     if matches!(runner, Runner::Python(_)) {
         notes.push(
@@ -257,7 +257,7 @@ fn plan_or_start(action: &str, args: &Value) -> Result<Value> {
     }
     if let Runner::Python(_) = &runner {
         std::fs::create_dir_all(&work_dir)?;
-        let tmp = work_dir.join(format!("{SCRIPT_NAME}.splatcraft-tmp"));
+        let tmp = work_dir.join(format!("{SCRIPT_NAME}.gaussiancraft-tmp"));
         std::fs::write(&tmp, SCRIPT)?;
         std::fs::rename(&tmp, &script)?;
     }
@@ -302,13 +302,13 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path().join("data"));
-        let _data = Clear("SPLATCRAFT_DATA");
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path().join("data"));
+        let _data = Clear("GAUSSIANCRAFT_DATA");
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         let runner = d.path().join("trellis2-runner");
         std::fs::write(&runner, b"runner").unwrap();
-        std::env::set_var("SPLATCRAFT_TRELLIS2", &runner);
-        let _runner_env = Clear("SPLATCRAFT_TRELLIS2");
+        std::env::set_var("GAUSSIANCRAFT_TRELLIS2", &runner);
+        let _runner_env = Clear("GAUSSIANCRAFT_TRELLIS2");
         let image = d.path().join("cup.png");
         std::fs::write(&image, b"png").unwrap();
         let output = d.path().join("cup.glb");
@@ -356,7 +356,7 @@ mod tests {
             .error_type(),
             "exists"
         );
-        std::env::set_var("SPLATCRAFT_TRELLIS2", d.path().join("absent-runner"));
+        std::env::set_var("GAUSSIANCRAFT_TRELLIS2", d.path().join("absent-runner"));
         assert_eq!(
             trellis(&json!({
                 "action": "plan",

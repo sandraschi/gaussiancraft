@@ -2,8 +2,8 @@
 //!
 //! Actions: `plan` (dry: resolves tools and prints the exact commands),
 //! `start`, `status`, `log`, `cancel`, `list`. `start` writes the job to
-//! `<SPLATCRAFT_DATA>/jobs/<id>/` and launches a separate supervisor process
-//! (`splatcraft-cli job-run`) that outlives this call.
+//! `<GAUSSIANCRAFT_DATA>/jobs/<id>/` and launches a separate supervisor process
+//! (`gaussiancraft-cli job-run`) that outlives this call.
 
 use std::path::{Path, PathBuf};
 
@@ -36,12 +36,12 @@ pub fn find_tools() -> Tools {
     let dir = tools_dir();
     let d = dir.as_deref();
     Tools {
-        ffmpeg: locate("SPLATCRAFT_FFMPEG", &["ffmpeg"], d),
-        ffprobe: locate("SPLATCRAFT_FFPROBE", &["ffprobe"], d),
-        colmap: locate("SPLATCRAFT_COLMAP", &["colmap"], d),
-        glomap: locate("SPLATCRAFT_GLOMAP", &["glomap"], d),
+        ffmpeg: locate("GAUSSIANCRAFT_FFMPEG", &["ffmpeg"], d),
+        ffprobe: locate("GAUSSIANCRAFT_FFPROBE", &["ffprobe"], d),
+        colmap: locate("GAUSSIANCRAFT_COLMAP", &["colmap"], d),
+        glomap: locate("GAUSSIANCRAFT_GLOMAP", &["glomap"], d),
         brush: locate(
-            "SPLATCRAFT_BRUSH",
+            "GAUSSIANCRAFT_BRUSH",
             &["brush", "brush_app", "brush-app", "brush-cli"],
             d,
         ),
@@ -193,14 +193,14 @@ fn describe(p: &Plan) -> Vec<Value> {
 }
 
 pub(crate) fn supervisor_exe() -> Result<PathBuf> {
-    if let Some(p) = std::env::var_os("SPLATCRAFT_CLI").filter(|v| !v.is_empty()) {
+    if let Some(p) = std::env::var_os("GAUSSIANCRAFT_CLI").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(p));
     }
     let me = std::env::current_exe()?;
     let name = if cfg!(windows) {
-        "splatcraft-cli.exe"
+        "gaussiancraft-cli.exe"
     } else {
-        "splatcraft-cli"
+        "gaussiancraft-cli"
     };
     if me.file_name().and_then(|n| n.to_str()) == Some(name) {
         return Ok(me);
@@ -210,8 +210,8 @@ pub(crate) fn supervisor_exe() -> Result<PathBuf> {
         return Ok(sibling);
     }
     Err(Error::Unsupported(
-        "cannot find splatcraft-cli next to this program to supervise the job; \
-         set SPLATCRAFT_CLI to its path"
+        "cannot find gaussiancraft-cli next to this program to supervise the job; \
+         set GAUSSIANCRAFT_CLI to its path"
             .into(),
     ))
 }
@@ -308,7 +308,7 @@ pub fn run_supervisor(dir: &str) -> Result<()> {
         .and_then(Path::file_name)
         .is_some_and(|n| n == "jobs");
     if !in_jobs || !p.join("job.json").is_file() {
-        return Err(Error::Invalid("not a splatcraft job directory".into()));
+        return Err(Error::Invalid("not a GaussianCraft job directory".into()));
     }
     // job-run has no console (see launch.rs): a failure goes into the job log.
     supervisor::run(&p).map_err(|e| {
@@ -318,7 +318,7 @@ pub fn run_supervisor(dir: &str) -> Result<()> {
             .open(job::log_path(&p))
         {
             use std::io::Write;
-            let _ = writeln!(f, "[splatcraft] job-run failed: {e}");
+            let _ = writeln!(f, "[gaussiancraft] job-run failed: {e}");
         }
         e
     })
@@ -334,14 +334,14 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path().join("data"));
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path().join("data"));
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         // Make every tool "missing" no matter what is installed on this machine.
         for v in [
-            "SPLATCRAFT_BRUSH",
-            "SPLATCRAFT_COLMAP",
-            "SPLATCRAFT_FFMPEG",
-            "SPLATCRAFT_FFPROBE",
+            "GAUSSIANCRAFT_BRUSH",
+            "GAUSSIANCRAFT_COLMAP",
+            "GAUSSIANCRAFT_FFMPEG",
+            "GAUSSIANCRAFT_FFPROBE",
         ] {
             std::env::set_var(v, d.path().join("absent"));
         }

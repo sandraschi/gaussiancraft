@@ -1,6 +1,6 @@
-//! The tool table: one description of every splatcraft function for agents.
+//! The tool table: one description of every GaussianCraft function for agents.
 //!
-//! The MCP server (`splatcraft-cli mcp`) and the app's chat dock both read it,
+//! The MCP server (`gaussiancraft-cli mcp`) and the app's chat dock both read it,
 //! so a tool means the same thing in both. [`call`] goes through [`dispatch`].
 //!
 //! [`reads_only`] and [`confirm_note`] serve the chat: a call that only reads
@@ -138,7 +138,7 @@ pub fn tools_list() -> Value {
     if let Some(tools) = list.as_array_mut() {
         tools.push(json!({
             "name": "splat_worlds",
-            "description": "World Labs Marble world generation with a spend guard. Needs a World Labs API key (env WORLDLABS_API_KEY, or stored with `splatcraft-cli secret set worlds`) for everything except action=ledger, dry-run generate, and dry-run delete. action: ledger (spend so far vs cap), credits (live balance, free), generate (DRY RUN unless confirm_spend=true; supports text, image, multi-image, video; a marble-1.1 world costs about 1500 API credits; cumulative cap default 4500 via SPLATCRAFT_MARBLE_CAP), status (operation_id, optional wait), get (world_id metadata and asset availability), fetch (download splats/mesh/pano by operation_id or world_id; dest defaults to <data>/worlds), list, delete (DRY RUN unless confirm_delete=true). API credits are separate from marble.worldlabs.ai web credits.",
+            "description": "World Labs Marble world generation with a spend guard. Needs a World Labs API key (env WORLDLABS_API_KEY, or stored with `gaussiancraft-cli secret set worlds`) for everything except action=ledger, dry-run generate, and dry-run delete. action: ledger (spend so far vs cap), credits (live balance, free), generate (DRY RUN unless confirm_spend=true; supports text, image, multi-image, video; a marble-1.1 world costs about 1500 API credits; cumulative cap default 4500 via GAUSSIANCRAFT_MARBLE_CAP), status (operation_id, optional wait), get (world_id metadata and asset availability), fetch (download splats/mesh/pano by operation_id or world_id; dest defaults to <data>/worlds), list, delete (DRY RUN unless confirm_delete=true). API credits are separate from marble.worldlabs.ai web credits.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -188,7 +188,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_library",
-            "description": "List local DIY splats (trained jobs and <SPLATCRAFT_TOOLS>/scans) and fetched World Labs Marble splats (<data>/worlds) in one unified catalog.",
+            "description": "List local DIY splats (trained jobs and <GAUSSIANCRAFT_TOOLS>/scans) and fetched World Labs Marble splats (<data>/worlds) in one unified catalog.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -221,7 +221,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_settings",
-            "description": "Read or update persisted splatcraft settings (<data>/settings.json): marble_cap and tools_dir. With automation folders set (MCP) tools_dir cannot be changed and marble_cap only lowered. Environment variables still override stored values. API keys are never stored here.",
+            "description": "Read or update persisted GaussianCraft settings (<data>/settings.json): marble_cap and tools_dir. With automation folders set (MCP) tools_dir cannot be changed and marble_cap only lowered. Environment variables still override stored values. API keys are never stored here.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -291,7 +291,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_trellis",
-            "description": "One photo of an object to a TRELLIS.2 textured GLB (microsoft/TRELLIS.2-4B). action: plan (dry, prints the command), start (detached job), status, log, cancel, list. resolution is 512, 1024, or 1536. Output is a mesh, not a Gaussian splat. Official install is Linux with a 24GB NVIDIA GPU. The probe finds Python or SPLATCRAFT_TRELLIS2; the model import happens when the job runs.",
+            "description": "One photo of an object to a TRELLIS.2 textured GLB (microsoft/TRELLIS.2-4B). action: plan (dry, prints the command), start (detached job), status, log, cancel, list. resolution is 512, 1024, or 1536. Output is a mesh, not a Gaussian splat. Official install is Linux with a 24GB NVIDIA GPU. The probe finds Python or GAUSSIANCRAFT_TRELLIS2; the model import happens when the job runs.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -310,7 +310,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_export",
-            "description": "Hand a splat and its collider mesh to another app. A .glb next to the splat (Marble's collider) is used automatically unless mesh_auto=false; plan=true shows what would happen without doing it. target=blender: background Blender imports the collider and the splat (as a PLY point cloud, rotated into Blender's Z-up frame) and saves a .blend (output); no add-on or running Blender needed; open=true opens it in Blender. target=unity3d: copies the splat (as 3DGS PLY) and the .glb collider into <project>/Assets/SplatCraft/<name>/ with a splatcraft.json; add_gltfast=true adds Unity glTFast to the project's manifest so the collider imports as a model; verify=true runs Unity headless on the project and checks the import log (refused while the project is open in an editor); open=true opens the project in Unity. Unity has no built-in splat renderer. target=resonite (through XRCraft): starts splatcraft's 127.0.0.1 asset server and returns splat_url to paste into the Resonite world (Resonite imports PLY/SPZ splats itself; ResoniteLink cannot import files), and places the .glb collider via ResoniteLink mesh-JSON (port: ResoniteLink port, default discovered). target=overte (through XRCraft): Overte has no splat renderer; places the .glb as a Model entity loaded from the asset server and, with pano, a Zone skybox; needs a running domain-server and assignment-client. Both: position [x,y,z], name; URLs are 127.0.0.1 so only clients on this computer can load them.",
+            "description": "Hand a splat and its collider mesh to another app. A .glb next to the splat (Marble's collider) is used automatically unless mesh_auto=false; plan=true shows what would happen without doing it. target=blender: background Blender imports the collider and the splat (as a PLY point cloud, rotated into Blender's Z-up frame) and saves a .blend (output); no add-on or running Blender needed; open=true opens it in Blender. target=unity3d: copies the splat (as 3DGS PLY) and the .glb collider into <project>/Assets/GaussianCraft/<name>/ with a gaussiancraft.json; add_gltfast=true adds Unity glTFast to the project's manifest so the collider imports as a model; verify=true runs Unity headless on the project and checks the import log (refused while the project is open in an editor); open=true opens the project in Unity. Unity has no built-in splat renderer. target=resonite (through XRCraft): starts GaussianCraft's 127.0.0.1 asset server and returns splat_url to paste into the Resonite world (Resonite imports PLY/SPZ splats itself; ResoniteLink cannot import files), and places the .glb collider via ResoniteLink mesh-JSON (port: ResoniteLink port, default discovered). target=overte (through XRCraft): Overte has no splat renderer; places the .glb as a Model entity loaded from the asset server and, with pano, a Zone skybox; needs a running domain-server and assignment-client. Both: position [x,y,z], name; URLs are 127.0.0.1 so only clients on this computer can load them.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -319,8 +319,8 @@ pub fn tools_list() -> Value {
                     "mesh": {"type": "string", "description": ".glb (or .gltf for blender) collider mesh"},
                     "mesh_auto": {"type": "boolean", "default": true},
                     "output": {"type": "string", "description": "blender: must end in .blend. Defaults beside the splat."},
-                    "project": {"type": "string", "description": "unity3d: Unity project folder (or SPLATCRAFT_UNITY_PROJECT)"},
-                    "name": {"type": "string", "description": "unity3d: folder under Assets/SplatCraft; resonite/overte: object name"},
+                    "project": {"type": "string", "description": "unity3d: Unity project folder (or GAUSSIANCRAFT_UNITY_PROJECT)"},
+                    "name": {"type": "string", "description": "unity3d: folder under Assets/GaussianCraft; resonite/overte: object name"},
                     "add_gltfast": {"type": "boolean", "default": false},
                     "verify": {"type": "boolean", "default": false},
                     "pano": {"type": "string", "description": "overte: panorama image for a Zone skybox"},
@@ -336,7 +336,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_paintings",
-            "description": "Local paintings collection (root/<artist>/<title>.jpg, root from root or SPLATCRAFT_PAINTINGS_DIR). action=list (optional artist filter); action=generate path=<artist/file> builds the prompt 'Painting: {title} by {artist}. {prompt}' and calls worlds generate kind=image: a dry run (no credits) unless confirm_spend=true, which only the owner may approve.",
+            "description": "Local paintings collection (root/<artist>/<title>.jpg, root from root or GAUSSIANCRAFT_PAINTINGS_DIR). action=list (optional artist filter); action=generate path=<artist/file> builds the prompt 'Painting: {title} by {artist}. {prompt}' and calls worlds generate kind=image: a dry run (no credits) unless confirm_spend=true, which only the owner may approve.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "generate"], "default": "list"},
                 "root": {"type": "string"}, "artist": {"type": "string"}, "path": {"type": "string"},
@@ -358,7 +358,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_llm_status",
-            "description": "The LLM that splatcraft's chat and the other craft apps use: provider, model, whether it answers, models loaded in Ollama, GPU memory, and where each cloud key comes from (never the key). Keys are entered by the owner in Settings > LLM; no tool takes one.",
+            "description": "The LLM that GaussianCraft's chat and the other craft apps use: provider, model, whether it answers, models loaded in Ollama, GPU memory, and where each cloud key comes from (never the key). Keys are entered by the owner in Settings > LLM; no tool takes one.",
             "inputSchema": {"type": "object", "properties": {}}
         }));
         tools.push(json!({
@@ -404,7 +404,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_hub",
-            "description": "Marble Adventure Godot hub (worldlabs-mcp competition/marble-adventure). action=status: is the hub splatcraft started still running. action=launch: start it in Godot unless it already runs. project: the marble-adventure folder (or SPLATCRAFT_HUB_PROJECT). Only MARBLE_ACCESS_MODE, SPARK_BASE_URL and WORLDLABS_API_URL are passed from the project's ../.env.",
+            "description": "Marble Adventure Godot hub (worldlabs-mcp competition/marble-adventure). action=status: is the hub GaussianCraft started still running. action=launch: start it in Godot unless it already runs. project: the marble-adventure folder (or GAUSSIANCRAFT_HUB_PROJECT). Only MARBLE_ACCESS_MODE, SPARK_BASE_URL and WORLDLABS_API_URL are passed from the project's ../.env.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -415,7 +415,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_serve",
-            "description": "Local asset server for apps that load from URLs (Resonite, Overte). Bound to 127.0.0.1 only (nothing off this machine can reach it), GET/HEAD only, serves files under splatcraft's data folder read-only, no directory listing, no CORS. Off until action=start; action=stop ends it. action=status reports it. action=url gives the http://127.0.0.1:<port>/files/... URL for a file in the data folder; share=true first copies a file from elsewhere into <data>/share.",
+            "description": "Local asset server for apps that load from URLs (Resonite, Overte). Bound to 127.0.0.1 only (nothing off this machine can reach it), GET/HEAD only, serves files under GaussianCraft's data folder read-only, no directory listing, no CORS. Off until action=start; action=stop ends it. action=status reports it. action=url gives the http://127.0.0.1:<port>/files/... URL for a file in the data folder; share=true first copies a file from elsewhere into <data>/share.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

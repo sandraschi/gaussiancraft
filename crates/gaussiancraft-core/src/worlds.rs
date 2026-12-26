@@ -4,7 +4,7 @@
 //! `generate` is a dry run unless `confirm_spend` is true. `delete` is a dry run
 //! unless `confirm_delete` is true. Every confirmed submit is appended to
 //! `marble-ledger.jsonl` and counts against a cumulative cap
-//! (`SPLATCRAFT_MARBLE_CAP`, default 4500 credits).
+//! (`GAUSSIANCRAFT_MARBLE_CAP`, default 4500 credits).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -85,7 +85,7 @@ pub fn run<T: Transport>(args: &Value, make: impl FnOnce() -> Result<T>) -> Resu
 
 /// Hint shown when no World Labs key is set anywhere.
 const NO_KEY_HINT: &str = "no World Labs API key set: use Settings > World Labs in the app, \
-                           or run `splatcraft-cli secret set worlds`";
+                           or run `gaussiancraft-cli secret set worlds`";
 
 fn account_view<T: Transport>(make: impl FnOnce() -> Result<T>) -> Result<Value> {
     account_view_with(crate::secrets::status(), make)
@@ -269,7 +269,7 @@ fn build_request(args: &Value) -> Result<(GenerateRequest, PendingUploads)> {
         source,
         multi_images,
         name: opt_str(args, "name")?
-            .unwrap_or("splatcraft world")
+            .unwrap_or("GaussianCraft world")
             .to_string(),
         model: opt_str(args, "model")?.unwrap_or(DEFAULT_MODEL).to_string(),
         is_pano: flag(args, "is_pano"),
@@ -553,11 +553,11 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path());
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path());
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         match cap {
-            Some(c) => std::env::set_var("SPLATCRAFT_MARBLE_CAP", c),
-            None => std::env::remove_var("SPLATCRAFT_MARBLE_CAP"),
+            Some(c) => std::env::set_var("GAUSSIANCRAFT_MARBLE_CAP", c),
+            None => std::env::remove_var("GAUSSIANCRAFT_MARBLE_CAP"),
         }
         f(d.path())
     }

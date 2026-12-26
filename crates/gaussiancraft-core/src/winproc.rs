@@ -1,4 +1,4 @@
-//! The only `unsafe` in splatcraft-core: three Win32 calls that stable Rust has
+//! The only `unsafe` in gaussiancraft-core: three Win32 calls that stable Rust has
 //! no safe wrapper for. Named in AGENTS.md (`## This repository`), as Craft
 //! rule 13 asks.
 #![allow(unsafe_code)]
