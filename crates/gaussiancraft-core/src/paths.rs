@@ -322,7 +322,10 @@ mod tests {
         assert!(resolve_out(&s(&in_write)).is_ok());
         assert!(writable(in_read.with_extension("blend")).is_err());
         assert!(resolve_out("../escape.ply").is_err());
-        assert!(within(&write, &resolve_out("rel.ply").unwrap()));
+        // By real name: macOS reaches its temp folder through a link.
+        let rel = resolve_out("rel.ply").unwrap();
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap();
+        assert_eq!(real(rel.parent().unwrap()), real(&write));
         clear_automation_roots();
         assert!(resolve(&s(&outside)).is_ok());
         let _ = std::fs::remove_dir_all(&base);

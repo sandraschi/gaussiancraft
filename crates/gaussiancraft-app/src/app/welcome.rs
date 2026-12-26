@@ -398,6 +398,9 @@ mod tests {
     fn every_button_can_be_reached_in_a_small_window() {
         let mut h = harness(500.0, 360.0);
         h.state_mut().welcome.start();
+        // The longest text, there before scrolling: a late answer moves the button.
+        h.state_mut().welcome.search = None;
+        h.state_mut().welcome.engines = Some(json!({"engines": []}));
         h.run_steps(3);
         h.get_by_label("Enter GaussianCraft").scroll_to_me();
         h.run_steps(10);
