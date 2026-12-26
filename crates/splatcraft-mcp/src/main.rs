@@ -85,10 +85,13 @@ enum Cmd {
         width: u32,
         #[arg(long, default_value_t = 540)]
         height: u32,
-        #[arg(long, default_value_t = 0.0)]
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
         yaw_deg: f64,
-        #[arg(long, default_value_t = 0.0)]
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
         pitch_deg: f64,
+        /// Transparent background instead of black.
+        #[arg(long)]
+        transparent: bool,
         #[arg(long)]
         overwrite: bool,
     },
@@ -295,10 +298,13 @@ enum Cmd {
         #[arg(long)]
         out: String,
     },
-    /// Write synthetic random splats (for tests and smoke runs).
+    /// Write a generated splat file: random splats for tests, or the sample scene.
     Synth {
         #[arg(long)]
         path: String,
+        /// noise (random splats) or lighthouse (the sample scene).
+        #[arg(long, default_value = "noise")]
+        scene: String,
         #[arg(long, default_value_t = 1000)]
         count: u64,
         #[arg(long, default_value_t = 0)]
@@ -479,11 +485,12 @@ fn main() {
             height,
             yaw_deg,
             pitch_deg,
+            transparent,
             overwrite,
         } => run(
             "render",
             json!({"input": input, "output": output, "width": width, "height": height,
-                   "yaw_deg": yaw_deg, "pitch_deg": pitch_deg, "overwrite": overwrite}),
+                   "yaw_deg": yaw_deg, "pitch_deg": pitch_deg, "transparent": transparent, "overwrite": overwrite}),
         ),
         Cmd::Merge {
             inputs,
@@ -676,13 +683,14 @@ fn main() {
         },
         Cmd::Synth {
             path,
+            scene,
             count,
             sh_degree,
             seed,
             overwrite,
         } => run(
             "synth",
-            json!({"path": path, "count": count, "sh_degree": sh_degree, "seed": seed, "overwrite": overwrite}),
+            json!({"path": path, "scene": scene, "count": count, "sh_degree": sh_degree, "seed": seed, "overwrite": overwrite}),
         ),
     };
     std::process::exit(code);

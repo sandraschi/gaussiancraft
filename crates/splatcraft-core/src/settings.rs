@@ -23,6 +23,9 @@ pub struct Settings {
     /// The first-run wizard was finished (`None`/false: show it at start).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub onboarding_done: Option<bool>,
+    /// The welcome screen opens at start (`None`: yes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_welcome: Option<bool>,
     /// Chat dock: keep transcripts on disk (`None`: yes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_transcripts: Option<bool>,
@@ -180,6 +183,15 @@ pub fn settings_op(args: &Value) -> Result<Value> {
                 } else {
                     Some(v.as_bool().ok_or_else(|| {
                         Error::Invalid("onboarding_done must be true, false or null".into())
+                    })?)
+                };
+            }
+            if let Some(v) = args.get("show_welcome") {
+                s.show_welcome = if v.is_null() {
+                    None
+                } else {
+                    Some(v.as_bool().ok_or_else(|| {
+                        Error::Invalid("show_welcome must be true, false or null".into())
                     })?)
                 };
             }

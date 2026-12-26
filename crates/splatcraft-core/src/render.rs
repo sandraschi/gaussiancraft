@@ -67,6 +67,10 @@ pub fn render(args: &Value) -> Result<Value> {
         fov_deg: opt_f32(args, "fov_deg", d.fov_deg)?,
         distance_scale: opt_f32(args, "distance_scale", d.distance_scale)?,
         gaussian_scale: opt_f32(args, "gaussian_scale", d.gaussian_scale)?,
+        transparent: args
+            .get("transparent")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     };
     let (splats, _, _) = load(&input)?;
     let image = splat_view::render(&splats, &opts).map_err(map_view)?;
@@ -93,7 +97,8 @@ pub fn render(args: &Value) -> Result<Value> {
         "splats": splats.len(),
         "covered_fraction": image.covered_fraction(),
         "output_bytes": png.len(),
-        "note": "background is opaque black; camera auto-frames the scene",
+        "background": if opts.transparent { "transparent" } else { "black" },
+        "note": "camera auto-frames the scene",
     }))
 }
 

@@ -67,7 +67,7 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "splat_render",
-            "description": "Render a still PNG of a splat file on the GPU (auto-framed orbit camera). Background is opaque black. Returns the output path and covered_fraction, not the image. Fails with 'unsupported' when no GPU adapter exists.",
+            "description": "Render a still PNG of a splat file on the GPU (auto-framed orbit camera). Background is black, or transparent with transparent=true. Returns the output path and covered_fraction, not the image. Fails with 'unsupported' when no GPU adapter exists.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -80,6 +80,7 @@ pub fn tools_list() -> Value {
                     "fov_deg": {"type": "number", "default": 60},
                     "distance_scale": {"type": "number", "default": 1},
                     "gaussian_scale": {"type": "number", "default": 1},
+                    "transparent": {"type": "boolean", "default": false},
                     "overwrite": {"type": "boolean", "default": false}
                 },
                 "required": ["input", "output"]
@@ -119,11 +120,12 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "splat_synth",
-            "description": "Write synthetic random splats to a .ply or .spz file for tests and smoke runs. Not a real scene.",
+            "description": "Write a generated splat file (.ply, .spz or .splat): scene=lighthouse is the sample scene (a lighthouse on an island, about 60,000 splats), scene=noise is random splats for tests (count, sh_degree, seed). Neither is a capture.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string"},
+                    "scene": {"type": "string", "enum": ["noise", "lighthouse"], "default": "noise"},
                     "count": {"type": "integer", "default": 1000},
                     "sh_degree": {"type": "integer", "minimum": 0, "maximum": 3, "default": 0},
                     "seed": {"type": "integer", "default": 1},
