@@ -1,6 +1,6 @@
 //! `export target=resonite` and `export target=overte`, through XRCraft.
 //!
-//! Both start splatcraft's asset server (127.0.0.1 only) so the world app can
+//! Both start GaussianCraft's asset server (127.0.0.1 only) so the world app can
 //! fetch files by URL, then drive the app through XRCraft (see `xr.rs`).
 //!
 //! Resonite imports Gaussian splats itself (PLY and SPZ), but ResoniteLink has
@@ -153,7 +153,7 @@ fn session() -> Result<XrSession> {
     let exe = find_xrcraft().ok_or_else(|| {
         Error::Unsupported(
             "XRCraft not found: build or install sandraschi/xrcraft and put xrcraft-mcp on PATH, \
-             in the tools folder, or set SPLATCRAFT_XRCRAFT"
+             in the tools folder, or set GAUSSIANCRAFT_XRCRAFT"
                 .into(),
         )
     })?;
@@ -204,9 +204,9 @@ fn port_open(port: u16) -> bool {
     .is_ok()
 }
 
-/// Overte install folder: `SPLATCRAFT_OVERTE_DIR`, else `Program Files\Overte`.
+/// Overte install folder: `GAUSSIANCRAFT_OVERTE_DIR`, else `Program Files\Overte`.
 fn overte_dir() -> Option<std::path::PathBuf> {
-    let dir = std::env::var_os("SPLATCRAFT_OVERTE_DIR")
+    let dir = std::env::var_os("GAUSSIANCRAFT_OVERTE_DIR")
         .filter(|v| !v.is_empty())
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("ProgramFiles").map(|p| Path::new(&p).join("Overte")))?;
@@ -221,7 +221,7 @@ fn ensure_overte_domain() -> Result<Value> {
     }
     let dir = overte_dir().ok_or_else(|| {
         Error::Unsupported(
-            "Overte not found: install it (overte.org) or set SPLATCRAFT_OVERTE_DIR".into(),
+            "Overte not found: install it (overte.org) or set GAUSSIANCRAFT_OVERTE_DIR".into(),
         )
     })?;
     use crate::launch::{spawn, Window};
@@ -293,7 +293,7 @@ pub(crate) fn resonite(args: &Value) -> Result<Value> {
         let spawned = xr.call(
             "resonite_mesh_import",
             json!({"vertices": mj["vertices"], "submeshes": mj["submeshes"],
-                   "name": format!("SplatCraft {name} collider"), "position": at}),
+                   "name": format!("GaussianCraft {name} collider"), "position": at}),
             Duration::from_secs(120),
         )?;
         collider = json!({"vertices": nv, "triangles": nt, "link": link, "spawned": spawned});
@@ -384,14 +384,14 @@ pub(crate) fn overte(args: &Value) -> Result<Value> {
     };
     let model = xr.call(
         "overte_entity_spawn",
-        json!({"type": "Model", "name": format!("SplatCraft {name}"),
+        json!({"type": "Model", "name": format!("GaussianCraft {name}"),
                "model_url": model_url, "position": at}),
         Duration::from_secs(60),
     )?;
     let zone = match &pano_url {
         Some(u) => Some(xr.call(
             "overte_zone_spawn",
-            json!({"position": at, "name": format!("SplatCraft {name} sky"), "skybox_url": u}),
+            json!({"position": at, "name": format!("GaussianCraft {name} sky"), "skybox_url": u}),
             Duration::from_secs(60),
         )?),
         None => None,
@@ -472,7 +472,7 @@ mod tests {
         let _g = crate::ENV_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         let d = tempfile::tempdir().unwrap();
         let glb = box_glb(d.path());
         let r = crate::dispatch(

@@ -1,8 +1,8 @@
 //! Engine probe. Looks for external tools without executing them and
 //! reports honestly: `up` only when the binary was actually found.
 //!
-//! Lookup order per tool: `SPLATCRAFT_<TOOL>` override, PATH, then the
-//! tools directory (`SPLATCRAFT_TOOLS`, default `./tools`).
+//! Lookup order per tool: `GAUSSIANCRAFT_<TOOL>` override, PATH, then the
+//! tools directory (`GAUSSIANCRAFT_TOOLS`, default `./tools`).
 
 use serde_json::{json, Value};
 use splat_train::locate::locate;
@@ -11,43 +11,43 @@ use splat_train::locate::locate;
 const ENGINES: &[(&str, &str, &[&str], &str)] = &[
     (
         "brush",
-        "SPLATCRAFT_BRUSH",
+        "GAUSSIANCRAFT_BRUSH",
         &["brush", "brush_app", "brush-app", "brush-cli"],
         "default trainer (COLMAP or Nerfstudio dataset to splat)",
     ),
     (
         "nerfstudio",
-        "SPLATCRAFT_NS_TRAIN",
+        "GAUSSIANCRAFT_NS_TRAIN",
         &["ns-train"],
         "second trainer (gsplat, splatfacto); not driven yet",
     ),
     (
         "colmap",
-        "SPLATCRAFT_COLMAP",
+        "GAUSSIANCRAFT_COLMAP",
         &["colmap"],
         "structure from motion for video or image input",
     ),
     (
         "glomap",
-        "SPLATCRAFT_GLOMAP",
+        "GAUSSIANCRAFT_GLOMAP",
         &["glomap"],
         "fast global SfM (10-100x faster than incremental COLMAP mapper)",
     ),
     (
         "ffmpeg",
-        "SPLATCRAFT_FFMPEG",
+        "GAUSSIANCRAFT_FFMPEG",
         &["ffmpeg"],
         "video frame extraction",
     ),
     (
         "splat-transform",
-        "SPLATCRAFT_SPLAT_TRANSFORM",
+        "GAUSSIANCRAFT_SPLAT_TRANSFORM",
         &["splat-transform"],
         "optional oracle and exporter (PlayCanvas)",
     ),
     (
         "bunx",
-        "SPLATCRAFT_BUNX",
+        "GAUSSIANCRAFT_BUNX",
         &["bunx"],
         "runs splat-transform without a global install",
     ),
@@ -160,7 +160,7 @@ pub fn engine_status() -> Value {
     engines.push(match crate::hub::find_godot() {
         Some(p) => json!({"engine": "godot", "status": "up", "path": p.to_string_lossy(),
                           "purpose": "runs the Marble Adventure hub (hub op)"}),
-        None => json!({"engine": "godot", "status": "down", "override": "SPLATCRAFT_GODOT",
+        None => json!({"engine": "godot", "status": "down", "override": "GAUSSIANCRAFT_GODOT",
                        "searched": ["godot", "~/.local/bin/godot"], "purpose": "runs the Marble Adventure hub (hub op)"}),
     });
     let up = engines.iter().filter(|e| e["status"] == "up").count();

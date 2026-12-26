@@ -1,6 +1,6 @@
 //! `library` op: unified local catalog of DIY splats and World Labs Marble splats.
 //!
-//! Scans `<data>/worlds` (Marble), `<SPLATCRAFT_TOOLS>/scans` and finished
+//! Scans `<data>/worlds` (Marble), `<GAUSSIANCRAFT_TOOLS>/scans` and finished
 //! training job outputs (DIY), plus optional extra directories. Never hits the
 //! network and never loads full splat payloads into memory.
 
@@ -216,7 +216,7 @@ pub fn library(args: &Value) -> Result<Value> {
     collect_job_outputs(&data, &mut seen, &mut entries);
 
     // 3. DIY scans under <tools dir>/scans. Same lookup as training and the
-    //    engine probe: SPLATCRAFT_TOOLS, then settings.json `tools_dir`, then ./tools.
+    //    engine probe: GAUSSIANCRAFT_TOOLS, then settings.json `tools_dir`, then ./tools.
     if let Some(tools) = crate::train::tools_dir() {
         let scans = tools.join("scans");
         roots.push(
@@ -315,9 +315,9 @@ mod tests {
         std::fs::write(worlds_dir.join("w-1_mesh.glb"), b"glb").unwrap();
         std::fs::write(scans_dir.join("plant.ply"), b"ply").unwrap();
 
-        std::env::set_var("SPLATCRAFT_DATA", &data);
-        std::env::set_var("SPLATCRAFT_TOOLS", &tools);
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", &data);
+        std::env::set_var("GAUSSIANCRAFT_TOOLS", &tools);
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
 
         let all = library(&json!({})).unwrap();
         assert_eq!(all["counts"]["diy"], 1);
@@ -336,7 +336,7 @@ mod tests {
 
         // Same scan with only the stored tools_dir (no env var): the library
         // must use the same lookup as training and the engine probe.
-        std::env::remove_var("SPLATCRAFT_TOOLS");
+        std::env::remove_var("GAUSSIANCRAFT_TOOLS");
         crate::settings::settings_op(
             &json!({"action": "set", "tools_dir": tools.to_string_lossy()}),
         )
@@ -346,7 +346,7 @@ mod tests {
             from_settings["count"], 1,
             "settings.json tools_dir is honoured"
         );
-        std::env::set_var("SPLATCRAFT_TOOLS", &tools);
+        std::env::set_var("GAUSSIANCRAFT_TOOLS", &tools);
 
         assert!(library(&json!({"source": "bogus"})).is_err());
         assert!(library(&json!({"action": "delete"})).is_err());

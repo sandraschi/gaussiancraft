@@ -1,4 +1,4 @@
-//! splatcraft L1. One entry point, [`dispatch`], used by the CLI, the MCP
+//! GaussianCraft L1. One entry point, [`dispatch`], used by the CLI, the MCP
 //! server and the desktop app. Errors surface as `{success:false,error,error_type}`
 //! via [`error_json`].
 #![deny(clippy::unwrap_used)]
@@ -47,7 +47,7 @@ pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub use error::{error_json, Error, Result};
 pub use splat_formats::Splats;
 
-/// Load a splat file for in-process viewers (honours `SPLATCRAFT_ROOT`).
+/// Load a splat file for in-process viewers (honours `GAUSSIANCRAFT_ROOT`).
 pub fn load_splats(path: &str) -> Result<Splats> {
     if path.is_empty() || path.chars().count() > paths::MAX_ARG_CHARS || path.contains('\0') {
         return Err(Error::Invalid("invalid path".into()));

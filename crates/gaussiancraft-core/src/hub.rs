@@ -4,8 +4,8 @@
 //! Actions: `status` (is the hub we started still running), `launch`
 //! (ensure-before-open: a running hub is reported, not started twice).
 //!
-//! The project comes from `project` or `SPLATCRAFT_HUB_PROJECT`. Godot comes
-//! from `SPLATCRAFT_GODOT`, PATH, the tools folder, or `~/.local/bin/godot`.
+//! The project comes from `project` or `GAUSSIANCRAFT_HUB_PROJECT`. Godot comes
+//! from `GAUSSIANCRAFT_GODOT`, PATH, the tools folder, or `~/.local/bin/godot`.
 //! The hub reads MARBLE_ACCESS_MODE, SPARK_BASE_URL and WORLDLABS_API_URL;
 //! only those three names are passed on from the project's `../.env`. Nothing
 //! else in that file is read into the hub (it also holds unrelated keys).
@@ -27,13 +27,13 @@ const STATE: &str = "hub.json";
 
 pub fn find_godot() -> Option<PathBuf> {
     if let Some(p) = locate(
-        "SPLATCRAFT_GODOT",
+        "GAUSSIANCRAFT_GODOT",
         &["godot", "godot4", "Godot"],
         tools_dir().as_deref(),
     ) {
         return Some(p);
     }
-    if std::env::var_os("SPLATCRAFT_GODOT").is_some_and(|v| !v.is_empty()) {
+    if std::env::var_os("GAUSSIANCRAFT_GODOT").is_some_and(|v| !v.is_empty()) {
         return None;
     }
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
@@ -45,12 +45,12 @@ pub fn find_godot() -> Option<PathBuf> {
 fn project(args: &Value) -> Result<PathBuf> {
     let raw = match opt_str(args, "project")? {
         Some(r) => r.to_string(),
-        None => std::env::var("SPLATCRAFT_HUB_PROJECT")
+        None => std::env::var("GAUSSIANCRAFT_HUB_PROJECT")
             .ok()
             .filter(|s| !s.is_empty())
             .ok_or_else(|| {
                 Error::Invalid(
-                    "give project (the marble-adventure Godot folder) or set SPLATCRAFT_HUB_PROJECT"
+                    "give project (the marble-adventure Godot folder) or set GAUSSIANCRAFT_HUB_PROJECT"
                         .into(),
                 )
             })?,
@@ -105,7 +105,7 @@ pub fn hub(args: &Value) -> Result<Value> {
                 json!({"success": true, "running": pid.is_some(), "pid": pid,
                       "project": project.to_string_lossy(),
                       "godot": find_godot().map(|p| p.to_string_lossy().into_owned()),
-                      "note": "only a hub started by splatcraft is tracked"}),
+                      "note": "only a hub started by GaussianCraft is tracked"}),
             )
         }
         "launch" => {
@@ -118,7 +118,7 @@ pub fn hub(args: &Value) -> Result<Value> {
             let godot = find_godot().ok_or_else(|| {
                 Error::Unsupported(
                     "Godot not found: install Godot 4 (godotengine.org), put it on PATH, in the \
-                     tools folder or ~/.local/bin, or set SPLATCRAFT_GODOT"
+                     tools folder or ~/.local/bin, or set GAUSSIANCRAFT_GODOT"
                         .into(),
                 )
             })?;
@@ -181,11 +181,11 @@ mod tests {
         let _g = crate::ENV_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         let d = tempfile::tempdir().unwrap();
         assert!(hub(&json!({"project": d.path().to_string_lossy()})).is_err());
         std::fs::write(d.path().join("project.godot"), "config_version=5\n").unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path().join("data"));
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path().join("data"));
         let st = hub(&json!({"project": d.path().to_string_lossy()})).unwrap();
         assert_eq!(st["running"], false);
         assert!(hub(&json!({"action": "nope", "project": d.path().to_string_lossy()})).is_err());

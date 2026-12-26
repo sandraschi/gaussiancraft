@@ -5,7 +5,7 @@
 //! then saves a `.blend`. No Blender add-on and no running Blender are needed.
 //! Without a Gaussian-splat add-on Blender shows the splat as points.
 //!
-//! Orientation: splatcraft writes PLY in RDF (the 3DGS convention); Marble's
+//! Orientation: GaussianCraft writes PLY in RDF (the 3DGS convention); Marble's
 //! collider GLB is glTF (Y up), which Blender's importer turns to Z up. The
 //! splat object is rotated -90 degrees about X so both land in the same frame.
 //!
@@ -33,7 +33,7 @@ pub const TARGETS: &[&str] = &["blender", "unity3d", "resonite", "overte"];
 const TIMEOUT_SECS: u64 = 600;
 
 /// Marker line the script prints with its JSON result.
-const RESULT_MARK: &str = "SPLATCRAFT_RESULT ";
+const RESULT_MARK: &str = "GAUSSIANCRAFT_RESULT ";
 
 /// Runs inside Blender. Reads its parameters from the JSON file after `--`.
 const BLENDER_SCRIPT: &str = r#"import bpy, json, math, mathutils, sys
@@ -58,16 +58,20 @@ for m in made:
     m["min"] = [round(min(c[i] for c in cs), 4) for i in range(3)]
     m["max"] = [round(max(c[i] for c in cs), 4) for i in range(3)]
 bpy.ops.wm.save_as_mainfile(filepath=p["out"])
-print("SPLATCRAFT_RESULT " + json.dumps({"objects": made}))
+print("GAUSSIANCRAFT_RESULT " + json.dumps({"objects": made}))
 "#;
 
-/// Finds Blender: `SPLATCRAFT_BLENDER` (a wrong override means not found),
+/// Finds Blender: `GAUSSIANCRAFT_BLENDER` (a wrong override means not found),
 /// PATH, the tools folder, then the newest `Blender Foundation` install.
 pub fn find_blender() -> Option<PathBuf> {
-    if let Some(p) = locate("SPLATCRAFT_BLENDER", &["blender"], tools_dir().as_deref()) {
+    if let Some(p) = locate(
+        "GAUSSIANCRAFT_BLENDER",
+        &["blender"],
+        tools_dir().as_deref(),
+    ) {
         return Some(p);
     }
-    if std::env::var_os("SPLATCRAFT_BLENDER").is_some_and(|v| !v.is_empty()) {
+    if std::env::var_os("GAUSSIANCRAFT_BLENDER").is_some_and(|v| !v.is_empty()) {
         return None;
     }
     let base = PathBuf::from(std::env::var_os("ProgramFiles")?).join("Blender Foundation");
@@ -100,7 +104,7 @@ pub(crate) fn blender_engine() -> Value {
             "purpose": "export target: splat + collider mesh to a .blend",
         }),
         None => json!({
-            "engine": "blender", "status": "down", "override": "SPLATCRAFT_BLENDER",
+            "engine": "blender", "status": "down", "override": "GAUSSIANCRAFT_BLENDER",
             "searched": ["blender", "Program Files/Blender Foundation"],
             "purpose": "export target: splat + collider mesh to a .blend",
         }),
@@ -271,7 +275,7 @@ fn blender(args: &Value) -> Result<Value> {
     let exe = find_blender().ok_or_else(|| {
         Error::Unsupported(
             "Blender not found. Install it from https://www.blender.org/download/ \
-             or set SPLATCRAFT_BLENDER to blender.exe"
+             or set GAUSSIANCRAFT_BLENDER to blender.exe"
                 .into(),
         )
     })?;
@@ -424,8 +428,8 @@ mod tests {
     use super::*;
 
     fn env_setup(d: &Path) {
-        std::env::set_var("SPLATCRAFT_DATA", d.join("data"));
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.join("data"));
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
     }
 
     #[test]
@@ -437,7 +441,7 @@ mod tests {
         env_setup(d.path());
         let fake = d.path().join("blender.exe");
         std::fs::write(&fake, b"bin").unwrap();
-        std::env::set_var("SPLATCRAFT_BLENDER", &fake);
+        std::env::set_var("GAUSSIANCRAFT_BLENDER", &fake);
         let w = d.path().join("w-1");
         std::fs::create_dir_all(&w).unwrap();
         std::fs::write(w.join("w-1_500k.spz"), b"spz").unwrap();
@@ -460,7 +464,7 @@ mod tests {
         )
         .unwrap();
         assert!(no_auto["plan"]["mesh"].is_null());
-        std::env::remove_var("SPLATCRAFT_BLENDER");
+        std::env::remove_var("GAUSSIANCRAFT_BLENDER");
     }
 
     #[test]
@@ -472,7 +476,7 @@ mod tests {
         env_setup(d.path());
         let fake = d.path().join("blender.exe");
         std::fs::write(&fake, b"bin").unwrap();
-        std::env::set_var("SPLATCRAFT_BLENDER", &fake);
+        std::env::set_var("GAUSSIANCRAFT_BLENDER", &fake);
         let ply = d.path().join("a.ply");
         std::fs::write(&ply, b"ply").unwrap();
         let txt = d.path().join("a.txt");
@@ -509,12 +513,12 @@ mod tests {
         );
 
         // A wrong override is not found; it never falls back to another Blender.
-        std::env::set_var("SPLATCRAFT_BLENDER", d.path().join("gone.exe"));
+        std::env::set_var("GAUSSIANCRAFT_BLENDER", d.path().join("gone.exe"));
         assert_eq!(
             t(json!({"target": "blender", "input": p, "overwrite": true})),
             "unsupported"
         );
-        std::env::remove_var("SPLATCRAFT_BLENDER");
+        std::env::remove_var("GAUSSIANCRAFT_BLENDER");
     }
 
     #[test]
@@ -538,11 +542,11 @@ mod tests {
         );
     }
 
-    /// Real background Blender. Opt in with SPLATCRAFT_TEST_BLENDER=1.
+    /// Real background Blender. Opt in with GAUSSIANCRAFT_TEST_BLENDER=1.
     #[test]
     fn real_blender_export_when_enabled() {
-        if std::env::var("SPLATCRAFT_TEST_BLENDER").as_deref() != Ok("1") {
-            eprintln!("skipped: set SPLATCRAFT_TEST_BLENDER=1 to run Blender");
+        if std::env::var("GAUSSIANCRAFT_TEST_BLENDER").as_deref() != Ok("1") {
+            eprintln!("skipped: set GAUSSIANCRAFT_TEST_BLENDER=1 to run Blender");
             return;
         }
         let _g = crate::ENV_LOCK

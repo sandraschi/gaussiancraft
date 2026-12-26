@@ -1,7 +1,7 @@
 //! `export target=unity3d`: put a splat and its collider into a Unity project.
 //!
-//! Files land in `<project>/Assets/SplatCraft/<name>/`: the splat as standard
-//! 3DGS PLY (`.spz` is converted), the collider `.glb`, and `splatcraft.json`
+//! Files land in `<project>/Assets/GaussianCraft/<name>/`: the splat as standard
+//! 3DGS PLY (`.spz` is converted), the collider `.glb`, and `gaussiancraft.json`
 //! describing both. Unity imports them the next time the editor (or a
 //! batchmode run) sees the project.
 //!
@@ -34,7 +34,7 @@ use crate::worlds::data_dir;
 /// checked 2026-12-06).
 pub const GLTFAST: (&str, &str) = ("com.unity.cloud.gltfast", "6.18.0");
 const VERIFY_TIMEOUT_SECS: u64 = 900;
-const DEST: &str = "SplatCraft";
+const DEST: &str = "GaussianCraft";
 
 /// Editor version from `ProjectSettings/ProjectVersion.txt`.
 pub(crate) fn project_version(project: &Path) -> Option<String> {
@@ -46,10 +46,10 @@ pub(crate) fn project_version(project: &Path) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-/// Unity editor for `version`: `SPLATCRAFT_UNITY` (a wrong override means not
+/// Unity editor for `version`: `GAUSSIANCRAFT_UNITY` (a wrong override means not
 /// found), else the Unity Hub install of exactly that version.
 pub(crate) fn find_unity(version: Option<&str>) -> Option<PathBuf> {
-    if let Some(v) = std::env::var_os("SPLATCRAFT_UNITY").filter(|v| !v.is_empty()) {
+    if let Some(v) = std::env::var_os("GAUSSIANCRAFT_UNITY").filter(|v| !v.is_empty()) {
         let p = PathBuf::from(v);
         return p.is_file().then_some(p);
     }
@@ -76,12 +76,12 @@ pub(crate) fn find_unity(version: Option<&str>) -> Option<PathBuf> {
 fn project_arg(args: &Value) -> Result<PathBuf> {
     let raw = match opt_str(args, "project")? {
         Some(r) => r.to_string(),
-        None => std::env::var("SPLATCRAFT_UNITY_PROJECT")
+        None => std::env::var("GAUSSIANCRAFT_UNITY_PROJECT")
             .ok()
             .filter(|s| !s.is_empty())
             .ok_or_else(|| {
                 Error::Invalid(
-                    "give project (the Unity project folder) or set SPLATCRAFT_UNITY_PROJECT"
+                    "give project (the Unity project folder) or set GAUSSIANCRAFT_UNITY_PROJECT"
                         .into(),
                 )
             })?,
@@ -154,7 +154,7 @@ fn has_gltfast(manifest: &Path) -> bool {
 }
 
 /// What the batchmode log says about files under `rel_dir` (e.g.
-/// `Assets/SplatCraft/room`): the importer per file, and error lines.
+/// `Assets/GaussianCraft/room`): the importer per file, and error lines.
 pub(crate) fn read_import_log(log: &str, rel_dir: &str) -> Value {
     let mut imported = serde_json::Map::new();
     let mut errors = Vec::new();
@@ -257,7 +257,7 @@ pub(crate) fn unity(args: &Value) -> Result<Value> {
     }
     if (verify || open) && editor.is_none() {
         return Err(Error::Unsupported(format!(
-            "Unity editor {} not found in Unity Hub; install it or set SPLATCRAFT_UNITY",
+            "Unity editor {} not found in Unity Hub; install it or set GAUSSIANCRAFT_UNITY",
             version.as_deref().unwrap_or("(any)")
         )));
     }
@@ -281,9 +281,9 @@ pub(crate) fn unity(args: &Value) -> Result<Value> {
         std::fs::copy(src, dst)?;
     }
     std::fs::write(
-        dest.join("splatcraft.json"),
+        dest.join("gaussiancraft.json"),
         serde_json::to_vec_pretty(&json!({
-            "made_by": "splatcraft export target=unity3d",
+            "made_by": "gaussiancraft export target=unity3d",
             "splat": splat_file.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()),
             "splat_source": ins.input.as_ref().map(|p| p.to_string_lossy().into_owned()),
             "splat_format": "3DGS PLY (RDF, as trained); a Gaussian-splat package is needed to render it",
@@ -291,7 +291,7 @@ pub(crate) fn unity(args: &Value) -> Result<Value> {
             "collider_source": ins.mesh.as_ref().map(|p| p.to_string_lossy().into_owned()),
             "collider_format": "glTF binary (Y up); imports with com.unity.cloud.gltfast",
         }))
-        .map_err(|e| Error::Invalid(format!("cannot write splatcraft.json: {e}")))?,
+        .map_err(|e| Error::Invalid(format!("cannot write gaussiancraft.json: {e}")))?,
     )?;
     let gltfast_added = if add_gltfast {
         ensure_gltfast(&manifest)?
@@ -441,12 +441,12 @@ mod tests {
 
     #[test]
     fn import_log_is_read_per_file() {
-        let log = "Start importing Assets/SplatCraft/room/room_collider.glb using Guid(1) (GltfImporter) -> (artifact id: 'a')\n\
-                   Start importing Assets/SplatCraft/room using Guid(0) (DefaultImporter) -> (artifact id: 'z')\n\
-                   Start importing Assets/SplatCraft/room/room.ply using Guid(2) (DefaultImporter) -> (artifact id: 'b')\n\
+        let log = "Start importing Assets/GaussianCraft/room/room_collider.glb using Guid(1) (GltfImporter) -> (artifact id: 'a')\n\
+                   Start importing Assets/GaussianCraft/room using Guid(0) (DefaultImporter) -> (artifact id: 'z')\n\
+                   Start importing Assets/GaussianCraft/room/room.ply using Guid(2) (DefaultImporter) -> (artifact id: 'b')\n\
                    Start importing Assets/Other/x.png using Guid(3) (TextureImporter) -> (artifact id: 'c')\n\
-                   Error: something about Assets/SplatCraft/room/room_collider.glb\n";
-        let r = read_import_log(log, "Assets/SplatCraft/room");
+                   Error: something about Assets/GaussianCraft/room/room_collider.glb\n";
+        let r = read_import_log(log, "Assets/GaussianCraft/room");
         assert_eq!(r["gltfast_loaded"], false);
         assert_eq!(r["imported"]["room_collider.glb"], "GltfImporter");
         assert_eq!(r["imported"]["room.ply"], "DefaultImporter");
@@ -464,8 +464,8 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path().join("data"));
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path().join("data"));
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         let p = fake_project(d.path());
         let splat = d.path().join("room.spz");
         crate::dispatch(
@@ -484,11 +484,11 @@ mod tests {
         .unwrap();
         assert_eq!(planned["dry_run"], true);
         assert!(
-            !p.join("Assets").join("SplatCraft").exists(),
+            !p.join("Assets").join("GaussianCraft").exists(),
             "plan writes nothing"
         );
         let r = crate::dispatch("export", &args).unwrap();
-        let dest = p.join("Assets").join("SplatCraft").join("room");
+        let dest = p.join("Assets").join("GaussianCraft").join("room");
         assert_eq!(r["splats"], 50);
         assert_eq!(r["mesh_source"], "found next to the splat");
         assert!(dest.join("room.ply").is_file());
@@ -496,7 +496,7 @@ mod tests {
             std::fs::read(dest.join("room_collider.glb")).unwrap(),
             b"glTF-fake"
         );
-        assert!(dest.join("splatcraft.json").is_file());
+        assert!(dest.join("gaussiancraft.json").is_file());
         assert_eq!(r["gltfast_added"], false, "manifest untouched by default");
         assert!(crate::dispatch("export", &args).is_err(), "no overwrite");
         let again = crate::dispatch(
