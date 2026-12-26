@@ -18,6 +18,7 @@
 pub mod error;
 pub mod model;
 pub mod ply;
+pub mod sample;
 pub mod splat;
 pub mod spz;
 pub mod stats;

@@ -2,7 +2,7 @@
 //!
 //! Built on `wgpu-3dgs-viewer`. Scenes are handed over as an in-memory PLY
 //! produced by our own codec, so editing and rendering share one data path.
-//! The background is opaque black (the viewer clears to black).
+//! The background is opaque black, or transparent on request.
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
@@ -54,6 +54,8 @@ pub struct RenderOptions {
     pub distance_scale: f32,
     /// Splat size multiplier (1.0 = true size).
     pub gaussian_scale: f32,
+    /// Leave the background transparent (straight alpha) instead of black.
+    pub transparent: bool,
 }
 
 impl Default for RenderOptions {
@@ -66,6 +68,7 @@ impl Default for RenderOptions {
             fov_deg: 60.0,
             distance_scale: 1.0,
             gaussian_scale: 1.0,
+            transparent: false,
         }
     }
 }
@@ -78,7 +81,7 @@ pub struct Image {
 }
 
 impl Image {
-    /// Share of pixels whose RGB is not black (the viewer clears to opaque black).
+    /// Share of pixels that show something: neither black nor fully transparent.
     pub fn covered_fraction(&self) -> f32 {
         let total = self.rgba.len() / 4;
         if total == 0 {
@@ -89,7 +92,7 @@ impl Image {
             .as_chunks::<4>()
             .0
             .iter()
-            .filter(|p| p[..3].iter().any(|v| *v != 0))
+            .filter(|p| p[3] != 0 && p[..3].iter().any(|v| *v != 0))
             .count();
         lit as f32 / total as f32
     }
@@ -332,7 +335,11 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
                 view: &view,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    load: wgpu::LoadOp::Clear(if opts.transparent {
+                        wgpu::Color::TRANSPARENT
+                    } else {
+                        wgpu::Color::BLACK
+                    }),
                     store: wgpu::StoreOp::Store,
                 },
                 depth_slice: None,
@@ -379,6 +386,15 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
     }
     drop(data);
     readback.unmap();
+    if opts.transparent {
+        // Blending leaves colour times coverage; a PNG wants the plain colour.
+        for p in rgba.as_chunks_mut::<4>().0 {
+            let a = u32::from(p[3]);
+            for c in p[..3].iter_mut().filter(|_| a > 0) {
+                *c = u8::try_from((u32::from(*c) * 255 + a / 2) / a).unwrap_or(255);
+            }
+        }
+    }
     Ok(Image {
         width: opts.width,
         height: opts.height,
@@ -426,6 +442,39 @@ mod tests {
             ..RenderOptions::default()
         };
         assert!(matches!(render(&blob(), &bad), Err(ViewError::Input(_))));
+    }
+
+    /// Laid over black, the transparent picture must look like the black one.
+    #[test]
+    fn a_transparent_render_is_the_same_picture_without_the_background() {
+        let black = RenderOptions {
+            width: 160,
+            height: 120,
+            ..RenderOptions::default()
+        };
+        let clear = RenderOptions {
+            transparent: true,
+            ..black.clone()
+        };
+        let (black, clear) = match (render(&blob(), &black), render(&blob(), &clear)) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(ViewError::NoGpu(m)), _) => return eprintln!("skipped, no GPU: {m}"),
+            other => panic!("render failed: {:?} {:?}", other.0.err(), other.1.err()),
+        };
+        assert_eq!(clear.rgba[3], 0, "the corner is empty");
+        assert_eq!(black.rgba[3], 255);
+        for (b, c) in black
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(clear.rgba.as_chunks::<4>().0)
+        {
+            for k in 0..3 {
+                let over = u32::from(c[k]) * u32::from(c[3]) / 255;
+                assert!(over.abs_diff(u32::from(b[k])) <= 3, "{b:?} {c:?}");
+            }
+        }
     }
 
     #[test]

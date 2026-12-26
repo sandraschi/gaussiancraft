@@ -22,6 +22,8 @@ sounds, fonts or other assets. Rust crate licences are checked by `cargo xtask d
 | `crates/splatcraft-app/tests/snapshots/settings_engines_light.png` | splatcraft contributors | rendered by splatcraft's own snapshot test | MIT OR Apache-2.0 | test golden |
 | `crates/splatcraft-app/tests/snapshots/settings_worldlabs_dark.png` | splatcraft contributors | rendered by splatcraft's own snapshot test | MIT OR Apache-2.0 | test golden |
 | `crates/splatcraft-app/tests/snapshots/settings_worldlabs_light.png` | splatcraft contributors | rendered by splatcraft's own snapshot test | MIT OR Apache-2.0 | test golden |
+| `assets/icon.png` | splatcraft contributors | drawn by `crates/splat-view/examples/make_icon.rs` | MIT OR Apache-2.0 | app icon |
+| `assets/icon.ico` | splatcraft contributors | drawn by `crates/splat-view/examples/make_icon.rs` | MIT OR Apache-2.0 | app icon |
 | `crates/splatcraft-app/tests/snapshots/wizard_engines_light.png` | splatcraft contributors | rendered by splatcraft's own snapshot test | MIT OR Apache-2.0 | test golden |
 
 ## Third-party programs splatcraft can call (not bundled)
