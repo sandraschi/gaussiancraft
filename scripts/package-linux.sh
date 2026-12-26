@@ -11,7 +11,7 @@ version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' C
 
 cargo build --release --workspace
 bin="${CARGO_TARGET_DIR:-target}/release"
-for p in GaussianCraft gaussiancraft-cli; do
+for p in gaussiancraft gaussiancraft-cli; do
   said="$("$bin/$p" --version | awk '{print $NF}')"
   [ "$said" = "$version" ] || { echo "$p says $said, the workspace is $version" >&2; exit 1; }
 done
@@ -20,7 +20,7 @@ done
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 install -m 755 "$bin/gaussiancraft" "$bin/gaussiancraft-cli" "$stage/"
-install -m 644 README.md HELP.md CHANGELOG.md LICENSE* assets/icon.png "$stage/"
+install -m 644 README.md HELP.md CHANGELOG.md LICENSE* NOTICE ATTRIBUTION.md assets/icon.png "$stage/"
 mkdir -p "$out"
 name="gaussiancraft-$version-linux-x64.tar.gz"
 tar -C "$stage" --owner=0 --group=0 -czf "$out/$name" .
