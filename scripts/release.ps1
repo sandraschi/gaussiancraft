@@ -173,14 +173,15 @@ $assets += $zip
 if (-not $SkipMcpb) {
     $bunx = Join-Path $env:USERPROFILE '.bun\bin\bunx.exe'
     if (-not (Test-Path $bunx)) { $g = Get-Command bunx -ErrorAction SilentlyContinue; if ($g) { $bunx = $g.Source } else { Fail 'bunx not found' } }
+    $mcpbTool = '@anthropic-ai/mcpb@2.1.2'
     $mstage = Join-Path $Dist 'mcpb-stage'
     New-Item -ItemType Directory -Force $mstage | Out-Null
     $manifest = (Get-Content (Join-Path $RepoRoot 'mcpb\manifest.json') -Raw) -replace '__VERSION__', $Version
     [IO.File]::WriteAllText((Join-Path $mstage 'manifest.json'), $manifest, (New-Object Text.UTF8Encoding $false))
     Copy-Item $cli $mstage
     $mcpb = Join-Path $Dist "$RepoName-v$Version.mcpb"
-    & $bunx '@anthropic-ai/mcpb' validate (Join-Path $mstage 'manifest.json'); Need $LASTEXITCODE 'mcpb validate manifest'
-    & $bunx '@anthropic-ai/mcpb' pack $mstage $mcpb; Need $LASTEXITCODE 'mcpb pack'
+    & $bunx $mcpbTool validate (Join-Path $mstage 'manifest.json'); Need $LASTEXITCODE 'mcpb validate manifest'
+    & $bunx $mcpbTool pack $mstage $mcpb; Need $LASTEXITCODE 'mcpb pack'
     Remove-Item $mstage -Recurse -Force
     Write-Ok "mcpb: $([math]::Round((Get-Item $mcpb).Length / 1MB, 1)) MB"
     $assets += $mcpb
