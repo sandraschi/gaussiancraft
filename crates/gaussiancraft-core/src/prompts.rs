@@ -212,8 +212,8 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path());
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path());
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
 
         let s = prompts(&json!({
             "action": "save",
@@ -243,8 +243,8 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path());
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path());
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
 
         prompts(&json!({"action": "save", "name": "Cave", "prompt": "a dark cave"})).unwrap();
         let again =

@@ -1,18 +1,18 @@
 //! Path handling: input caps and root confinement.
 //!
 //! Two confinements exist:
-//! - Automation roots (Craft rule 18): `splatcraft-cli mcp` must be started with
+//! - Automation roots (Craft rule 18): `gaussiancraft-cli mcp` must be started with
 //!   `--automation-read-root` and `--automation-write-root`. User paths are then
 //!   read only inside either root and written only inside the write root.
 //!   Relative paths resolve against the write root.
-//! - `SPLATCRAFT_ROOT` (older, single root for reads and writes), used when no
+//! - `GAUSSIANCRAFT_ROOT` (older, single root for reads and writes), used when no
 //!   automation roots are set.
 //!
 //! With automation roots a path is judged by its real place: links and
 //! junctions are followed, what does not exist yet is judged by its nearest
 //! folder that does, and network paths, devices, hidden streams and files with
 //! a second name (hard links) are refused. Not covered: a folder swapped
-//! between the check and the opening. `SPLATCRAFT_ROOT` is checked by spelling
+//! between the check and the opening. `GAUSSIANCRAFT_ROOT` is checked by spelling
 //! only. Files the app keeps for itself under its data folder are not user
 //! paths and are not checked here (see [`crate::datadir`]).
 use std::path::{Component, Path, PathBuf};
@@ -274,13 +274,13 @@ pub fn resolve(raw: &str) -> Result<PathBuf> {
     if let Some(r) = roots() {
         return r.allow(&p, false);
     }
-    if let Ok(root) = std::env::var("SPLATCRAFT_ROOT") {
+    if let Ok(root) = std::env::var("GAUSSIANCRAFT_ROOT") {
         if !root.is_empty() {
             let root = PathBuf::from(root);
             let full = if p.is_absolute() { p } else { root.join(p) };
             if !within(&root, &full) {
                 return Err(Error::Outside(format!(
-                    "path '{raw}' is outside SPLATCRAFT_ROOT"
+                    "path '{raw}' is outside GAUSSIANCRAFT_ROOT"
                 )));
             }
             return Ok(normalize(&full));

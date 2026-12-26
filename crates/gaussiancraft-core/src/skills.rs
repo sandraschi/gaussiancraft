@@ -7,8 +7,8 @@ pub struct Skill {
 }
 
 pub static SKILLS: &[Skill] = &[Skill {
-    name: "splatcraft-workflow",
-    text: include_str!("../../../skills/splatcraft-workflow/SKILL.md"),
+    name: "gaussiancraft-workflow",
+    text: include_str!("../../../skills/gaussiancraft-workflow/SKILL.md"),
 }];
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
-//! Which secrets splatcraft knows and how they are stored.
+//! Which secrets GaussianCraft knows and how they are stored.
 //!
 //! Deliberately NOT part of `dispatch` or the MCP tool list: an agent can never read, set or
-//! delete a secret through the bus. Only the CLI (`splatcraft-cli secret ...`, typed by the
+//! delete a secret through the bus. Only the CLI (`gaussiancraft-cli secret ...`, typed by the
 //! owner) writes them, and the worlds client reads them. Values are never returned.
 
 use craft_secrets::{check_name, clean_value, resolve, OsStore, SecretError, SecretStore};
@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
 
-/// One secret splatcraft can use.
+/// One secret GaussianCraft can use.
 pub struct Known {
     /// Short name used on the command line.
     pub name: &'static str,
@@ -27,14 +27,14 @@ pub const KNOWN: &[Known] = &[
     Known {
         name: "worlds",
         env: "WORLDLABS_API_KEY",
-        service: "splatcraft",
+        service: "gaussiancraft",
         entry: "worldlabs-api-key",
         purpose: "World Labs Marble API key",
     },
     Known {
         name: "plex",
         env: "PLEX_TOKEN",
-        service: "splatcraft",
+        service: "gaussiancraft",
         entry: "plex-token",
         purpose: "Plex server token (for the plex media source)",
     },
@@ -69,7 +69,7 @@ pub fn worlds_key_with(store: &dyn SecretStore) -> Result<String> {
     match resolve(store, k.env, k.service, k.entry)? {
         Some(s) => Ok(s.expose().to_string()),
         None => Err(Error::Auth(format!(
-            "no World Labs API key: set {} or run `splatcraft-cli secret set worlds`",
+            "no World Labs API key: set {} or run `gaussiancraft-cli secret set worlds`",
             k.env
         ))),
     }
@@ -81,7 +81,7 @@ pub fn plex_token() -> Result<String> {
     match resolve(&OsStore, k.env, k.service, k.entry)? {
         Some(s) => Ok(s.expose().to_string()),
         None => Err(Error::Auth(format!(
-            "no Plex token: set {} or run `splatcraft-cli secret set plex`",
+            "no Plex token: set {} or run `gaussiancraft-cli secret set plex`",
             k.env
         ))),
     }

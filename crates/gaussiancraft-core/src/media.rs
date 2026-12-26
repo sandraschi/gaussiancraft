@@ -4,14 +4,14 @@
 //!
 //! `paintings`: `<root>/<artist>/<title>.<jpg|png|...>`. The prompt always
 //! names the painting and its artist ("Painting: {title} by {artist}."), as
-//! worldlabs-mcp did. Root: `root` or `SPLATCRAFT_PAINTINGS_DIR`.
+//! worldlabs-mcp did. Root: `root` or `GAUSSIANCRAFT_PAINTINGS_DIR`.
 //!
 //! `plex`: browse libraries, then cut a short clip with ffmpeg into
 //! `<data>/plex/` for `worlds generate kind=video`. worldlabs-mcp cut the raw
 //! download at 95 MB, which leaves a broken container, and generated without
 //! asking; here the clip is re-encoded and generation is a separate, gated
 //! step. Server: `url` or `PLEX_URL` (default http://127.0.0.1:32400). Token:
-//! `PLEX_TOKEN` or the credential store (`splatcraft-cli secret set plex`),
+//! `PLEX_TOKEN` or the credential store (`gaussiancraft-cli secret set plex`),
 //! never returned or logged.
 
 use std::path::{Path, PathBuf};
@@ -46,13 +46,13 @@ fn uint(args: &Value, k: &str, default: u64) -> Result<u64> {
 fn paintings_root(args: &Value) -> Result<PathBuf> {
     let raw = match opt_str(args, "root")? {
         Some(r) => r.to_string(),
-        None => std::env::var("SPLATCRAFT_PAINTINGS_DIR")
+        None => std::env::var("GAUSSIANCRAFT_PAINTINGS_DIR")
             .ok()
             .filter(|s| !s.is_empty())
             .ok_or_else(|| {
                 Error::Invalid(
                     "give root (the paintings folder, one subfolder per artist) or set \
-                     SPLATCRAFT_PAINTINGS_DIR"
+                     GAUSSIANCRAFT_PAINTINGS_DIR"
                         .into(),
                 )
             })?,
@@ -240,7 +240,7 @@ impl Plex {
         let status = resp.status();
         if status.as_u16() == 401 {
             return Err(Error::Auth(
-                "Plex refused the token (401); store a valid one with `splatcraft-cli secret set plex`"
+                "Plex refused the token (401); store a valid one with `gaussiancraft-cli secret set plex`"
                     .into(),
             ));
         }
@@ -304,7 +304,7 @@ pub fn plex(args: &Value) -> Result<Value> {
                     }
                 }
             } else if !token_set {
-                out["next"] = json!("store your Plex token: splatcraft-cli secret set plex (or set PLEX_TOKEN)");
+                out["next"] = json!("store your Plex token: gaussiancraft-cli secret set plex (or set PLEX_TOKEN)");
             }
             Ok(out)
         }
@@ -390,7 +390,7 @@ fn plex_clip(args: &Value, then_generate: bool) -> Result<Value> {
         }
     }
     let ffmpeg = splat_train::locate::locate(
-        "SPLATCRAFT_FFMPEG",
+        "GAUSSIANCRAFT_FFMPEG",
         &["ffmpeg"],
         crate::train::tools_dir().as_deref(),
     )
@@ -489,7 +489,7 @@ mod tests {
         let _g = crate::ENV_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         let d = tempfile::tempdir().unwrap();
         let root = d.path().join("Paintings");
         std::fs::create_dir_all(root.join("Bellini")).unwrap();

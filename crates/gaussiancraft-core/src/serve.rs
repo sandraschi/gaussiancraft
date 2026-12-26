@@ -9,7 +9,7 @@
 //! - GET and HEAD only, no directory listing, no CORS header (a web page in a
 //!   browser cannot read files through it)
 //!
-//! Lifecycle: `start` spawns `splatcraft-cli serve-run --port P` detached; it
+//! Lifecycle: `start` spawns `gaussiancraft-cli serve-run --port P` detached; it
 //! writes `<data>/serve.json` and exits when `<data>/serve.stop` appears.
 
 use std::io::{Read, Write};
@@ -29,7 +29,7 @@ pub const DEFAULT_PORT: u16 = 11093;
 const STATE_FILE: &str = "serve.json";
 const STOP_FILE: &str = "serve.stop";
 const LOG_FILE: &str = "serve.log";
-const SERVICE: &str = "splatcraft-assets";
+const SERVICE: &str = "gaussiancraft-assets";
 
 pub fn serve(args: &Value) -> Result<Value> {
     let action = opt_str(args, "action")?.unwrap_or("status");
@@ -61,7 +61,7 @@ fn read_state(data: &Path) -> Option<Value> {
     serde_json::from_str(&text).ok()
 }
 
-/// True when a splatcraft asset server answers `/health` on `port`.
+/// True when a GaussianCraft asset server answers `/health` on `port`.
 pub fn probe(port: u16) -> bool {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
@@ -242,7 +242,7 @@ fn url_for(data: &Path, args: &Value) -> Result<Value> {
     }))
 }
 
-// ---------- server side (runs in `splatcraft-cli serve-run`) ----------
+// ---------- server side (runs in `gaussiancraft-cli serve-run`) ----------
 
 /// What a request maps to. Pure, so the path rules are tested directly.
 #[derive(Debug, PartialEq, Eq)]
@@ -397,7 +397,7 @@ pub(crate) fn serve_loop(server: &tiny_http::Server, root: &Path, should_stop: i
     }
 }
 
-/// Entry point of `splatcraft-cli serve-run`.
+/// Entry point of `gaussiancraft-cli serve-run`.
 pub fn run_server(port: u16) -> Result<()> {
     let data = abs(data_dir()?)?;
     std::fs::create_dir_all(&data)?;
@@ -545,8 +545,8 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (d, root) = root_with_files();
-        std::env::set_var("SPLATCRAFT_DATA", &root);
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_DATA", &root);
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
 
         let inside = serve(&json!({"action": "url",
             "path": root.join("worlds").join("w 1").join("room.glb").to_string_lossy()}))

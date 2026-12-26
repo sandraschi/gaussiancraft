@@ -29,25 +29,25 @@ fn image_ok(path: &Path) -> bool {
 }
 
 fn find_sharp() -> Result<PathBuf> {
-    if let Some(raw) = std::env::var_os("SPLATCRAFT_SHARP").filter(|v| !v.is_empty()) {
+    if let Some(raw) = std::env::var_os("GAUSSIANCRAFT_SHARP").filter(|v| !v.is_empty()) {
         let p = PathBuf::from(&raw);
         if p.is_file() {
             return Ok(p);
         }
         return Err(Error::Unsupported(format!(
-            "SPLATCRAFT_SHARP is set to '{}' and that file is missing",
+            "GAUSSIANCRAFT_SHARP is set to '{}' and that file is missing",
             p.display()
         )));
     }
     locate(
-        "SPLATCRAFT_SHARP",
+        "GAUSSIANCRAFT_SHARP",
         &["sharp", "ml-sharp"],
         tools_dir().as_deref(),
     )
     .ok_or_else(|| {
         Error::Unsupported(
             "no Apple SHARP (`sharp`) executable found. Install from \
-             https://github.com/apple/ml-sharp (or set SPLATCRAFT_SHARP)."
+             https://github.com/apple/ml-sharp (or set GAUSSIANCRAFT_SHARP)."
                 .into(),
         )
     })
@@ -65,7 +65,7 @@ pub(crate) fn sharp_engine() -> Value {
         Err(e) => json!({
             "engine": "sharp",
             "status": "down",
-            "override": "SPLATCRAFT_SHARP",
+            "override": "GAUSSIANCRAFT_SHARP",
             "searched": ["sharp", "ml-sharp"],
             "purpose": "one photo to a native 3DGS .ply splat in <1s (Apple ml-sharp)",
             "output": "ply",
@@ -228,9 +228,9 @@ mod tests {
         let photo = d.path().join("cup.jpg");
         std::fs::write(&fake_exe, b"bin").unwrap();
         std::fs::write(&photo, b"jpg").unwrap();
-        std::env::set_var("SPLATCRAFT_SHARP", &fake_exe);
-        std::env::set_var("SPLATCRAFT_DATA", d.path().join("data"));
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_SHARP", &fake_exe);
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path().join("data"));
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
 
         let planned = sharp(&json!({
             "action": "plan",
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(planned["args"][5], "--device");
         assert_eq!(planned["args"][6], "cuda");
 
-        std::env::remove_var("SPLATCRAFT_SHARP");
+        std::env::remove_var("GAUSSIANCRAFT_SHARP");
     }
 
     #[test]
@@ -263,9 +263,9 @@ mod tests {
         std::fs::write(&photo, b"jpg").unwrap();
         let doc = d.path().join("notes.txt");
         std::fs::write(&doc, b"txt").unwrap();
-        std::env::set_var("SPLATCRAFT_SHARP", &fake_exe);
-        std::env::set_var("SPLATCRAFT_DATA", d.path().join("data"));
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::set_var("GAUSSIANCRAFT_SHARP", &fake_exe);
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path().join("data"));
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         let p = photo.to_string_lossy();
 
         let missing =
@@ -293,9 +293,9 @@ mod tests {
             .any(|a| a == "--device"));
 
         // A wrong override is "not found", not a silent fallback to PATH.
-        std::env::set_var("SPLATCRAFT_SHARP", d.path().join("gone.exe"));
+        std::env::set_var("GAUSSIANCRAFT_SHARP", d.path().join("gone.exe"));
         let gone = sharp(&json!({"action": "plan", "image": p, "overwrite": true}));
         assert_eq!(gone.unwrap_err().error_type(), "unsupported");
-        std::env::remove_var("SPLATCRAFT_SHARP");
+        std::env::remove_var("GAUSSIANCRAFT_SHARP");
     }
 }

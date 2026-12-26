@@ -81,7 +81,7 @@ pub fn render(args: &Value) -> Result<Value> {
         }
     }
     let mut tmp = output.as_os_str().to_owned();
-    tmp.push(".splatcraft-tmp");
+    tmp.push(".gaussiancraft-tmp");
     let tmp = std::path::PathBuf::from(tmp);
     std::fs::write(&tmp, &png)?;
     if let Err(e) = std::fs::rename(&tmp, &output) {

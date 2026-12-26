@@ -1,6 +1,6 @@
 //! Persisted user settings (`<data>/settings.json`).
 //!
-//! Environment variables (`SPLATCRAFT_MARBLE_CAP`, `SPLATCRAFT_TOOLS`) always
+//! Environment variables (`GAUSSIANCRAFT_MARBLE_CAP`, `GAUSSIANCRAFT_TOOLS`) always
 //! override stored values. API keys are never stored here (they live in the OS
 //! credential store via `craft-secrets`).
 
@@ -54,7 +54,7 @@ pub fn load_checked() -> Result<Settings> {
     }
     serde_json::from_str(&text).map_err(|e| {
         Error::Invalid(format!(
-            "{} is unreadable ({e}); fix or delete it, splatcraft will not overwrite it",
+            "{} is unreadable ({e}); fix or delete it, GaussianCraft will not overwrite it",
             path.display()
         ))
     })
@@ -81,7 +81,7 @@ pub fn save(s: &Settings) -> Result<PathBuf> {
 
 /// Effective Marble spend cap and where it came from (`env`, `settings`, `default`).
 pub fn effective_marble_cap() -> (u64, &'static str) {
-    if let Ok(raw) = std::env::var("SPLATCRAFT_MARBLE_CAP") {
+    if let Ok(raw) = std::env::var("GAUSSIANCRAFT_MARBLE_CAP") {
         if let Ok(v) = raw.trim().parse::<u64>() {
             return (v, "env");
         }
@@ -94,7 +94,7 @@ pub fn effective_marble_cap() -> (u64, &'static str) {
 
 /// Effective external tools directory and where it came from (`env`, `settings`, `default`, `none`).
 pub fn effective_tools_dir() -> (Option<PathBuf>, &'static str) {
-    if let Ok(raw) = std::env::var("SPLATCRAFT_TOOLS") {
+    if let Ok(raw) = std::env::var("GAUSSIANCRAFT_TOOLS") {
         let t = raw.trim();
         if !t.is_empty() {
             return (Some(PathBuf::from(t)), "env");
@@ -253,10 +253,10 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path());
-        std::env::remove_var("SPLATCRAFT_ROOT");
-        std::env::remove_var("SPLATCRAFT_MARBLE_CAP");
-        std::env::remove_var("SPLATCRAFT_TOOLS");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path());
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
+        std::env::remove_var("GAUSSIANCRAFT_MARBLE_CAP");
+        std::env::remove_var("GAUSSIANCRAFT_TOOLS");
 
         let g0 = settings_op(&json!({"action": "get"})).unwrap();
         assert_eq!(g0["effective"]["marble_cap"], DEFAULT_CAP);
@@ -265,7 +265,7 @@ mod tests {
         let s1 = settings_op(&json!({
             "action": "set",
             "marble_cap": 6000,
-            "tools_dir": "D:/Dev/tools/splatcraft"
+            "tools_dir": "D:/Tools/splats"
         }))
         .unwrap();
         assert_eq!(s1["effective"]["marble_cap"], 6000);
@@ -273,10 +273,10 @@ mod tests {
         assert_eq!(s1["effective"]["tools_dir_source"], "settings");
 
         // Env overrides settings.
-        std::env::set_var("SPLATCRAFT_MARBLE_CAP", "3000");
+        std::env::set_var("GAUSSIANCRAFT_MARBLE_CAP", "3000");
         let (cap, src) = effective_marble_cap();
         assert_eq!((cap, src), (3000, "env"));
-        std::env::remove_var("SPLATCRAFT_MARBLE_CAP");
+        std::env::remove_var("GAUSSIANCRAFT_MARBLE_CAP");
 
         // Clearing a value with null.
         let c = settings_op(&json!({"action": "set", "marble_cap": null})).unwrap();
@@ -306,8 +306,8 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path());
-        std::env::remove_var("SPLATCRAFT_MARBLE_CAP");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path());
+        std::env::remove_var("GAUSSIANCRAFT_MARBLE_CAP");
         crate::paths::set_automation_roots(d.path(), d.path()).unwrap();
         let tools = settings_op(&json!({"action": "set", "tools_dir": "x"}));
         let more = settings_op(&json!({"action": "set", "marble_cap": DEFAULT_CAP + 1}));
@@ -326,9 +326,9 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path());
-        std::env::remove_var("SPLATCRAFT_ROOT");
-        std::env::remove_var("SPLATCRAFT_MARBLE_CAP");
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path());
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
+        std::env::remove_var("GAUSSIANCRAFT_MARBLE_CAP");
         let path = d.path().join("settings.json");
         std::fs::write(&path, "{ not json").unwrap();
 
