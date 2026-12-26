@@ -1,7 +1,7 @@
-# SplatCraft gaps (2026-12-07)
+# GaussianCraft gaps (2026-12-07)
 
 What a user coming from a browser-based splat editor or a commercial capture app would miss,
-and what in SplatCraft is thinner than its menu suggests. Each line was checked against the
+and what in GaussianCraft is thinner than its menu suggests. Each line was checked against the
 code on the date above. Status words: **missing** (not there), **partial** (works in a narrow
 way), **untested** (code path exists, never run end to end on real data), **external** (works
 only with a separately installed program).
@@ -65,7 +65,7 @@ only with a separately installed program).
 |---|---|---|
 | Translations | missing | English only; no translation system yet (Craft rule 16). |
 | Screen reader names on the viewport | partial | The viewport reports a role and label since 2026-12-07; panels use egui's built-in widget names. Not checked with a screen reader. |
-| Real app screenshots | done | `docs/images/app-dark.png`, `app-light.png` (`splatcraft --screenshot`). |
+| Real app screenshots | done | `docs/images/app-dark.png`, `app-light.png` (`gaussiancraft --screenshot`). |
 | LLM chat | partial | Dock (Ctrl+J) and Settings > LLM since 2026-12-22, from the shared craft-biz-ui. Replies are not streamed and show as plain text. No World Labs prompt helper, no skills over MCP, transcripts only on Windows. |
 
 ## Meshes for making real objects (added 2026-12-08)
@@ -84,4 +84,4 @@ To be filled later; no particular model is needed for this work.
 | Real-world scale | missing | Nothing sets or records absolute size. A mesh from photos has no millimetres unless a ruler or marker in the shot is used to scale it, or the person types one known dimension. |
 | Measured versus generated meshes | missing | `trellis` makes a textured GLB from one photo, so the sides the photo did not show are invented by the model. Good for a look-alike, wrong for a part that has to fit. Nothing in the output or its metadata says which kind a mesh is. |
 | World Labs collider mesh | partial | `fetch` downloads Marble's collider. It is coarse, made for collision, and comes from a generated scene, not an object scan. Not a route to a printable part. |
-| Profile of a turned part | missing | No way to get the outline curve of a rotational object (a table leg, a knob) from a silhouette photo as DXF or SVG. Possibly out of scope for SplatCraft; listed so the decision is made on purpose. |
+| Profile of a turned part | missing | No way to get the outline curve of a rotational object (a table leg, a knob) from a silhouette photo as DXF or SVG. Possibly out of scope for GaussianCraft; listed so the decision is made on purpose. |

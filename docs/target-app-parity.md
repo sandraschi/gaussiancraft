@@ -2,21 +2,21 @@
 
 **Target:** the workflow of a browser-based Gaussian splat editor (load a capture, look at it,
 clean it, crop it, adjust colour, frame a camera, export), as embodied by PlayCanvas
-SuperSplat observed as a black box from its public documentation. SplatCraft is a clean-room
+SuperSplat observed as a black box from its public documentation. GaussianCraft is a clean-room
 implementation: no code from that project. It uses only openly documented file formats
 (3DGS PLY, SPZ) and calls PlayCanvas's separately installed `splat-transform` tool for the
 formats we do not decode ourselves.
 
 **Goal:** a user who cleans captures in such an editor can finish one capture (load, clean,
-crop, recolour, export to their target program) without leaving SplatCraft, and can also make
-the capture in SplatCraft (DIY training or World Labs Marble), which the target does not do.
+crop, recolour, export to their target program) without leaving GaussianCraft, and can also make
+the capture in GaussianCraft (DIY training or World Labs Marble), which the target does not do.
 
-This is a stub. It lists what parity means and where SplatCraft stands today; it is not a
+This is a stub. It lists what parity means and where GaussianCraft stands today; it is not a
 measured parity report. `docs/gaps.md` has the detail per area.
 
 ## 1. Workflow parity
 
-| Step | Target workflow | SplatCraft | Status |
+| Step | Target workflow | GaussianCraft | Status |
 |---|---|---|---|
 | Load | Drag in PLY, compressed PLY, SPZ, `.splat`, `.sog` | PLY, SPZ v2/v3/v4 natively; others via `splat-transform` | partial |
 | Inspect | Splat count, bounds | `inspect`: count, bounds, SH degree, opacity and scale ranges, non-finite count | done |

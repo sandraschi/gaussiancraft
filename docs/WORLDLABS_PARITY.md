@@ -1,14 +1,14 @@
-# World Labs parity: worldlabs-mcp -> splatcraft
+# World Labs parity: worldlabs-mcp -> GaussianCraft
 
-Goal: everything worldlabs-mcp does is available in splatcraft (app, CLI and MCP), so
-splatcraft has two ways to make splats: **DIY** (local capture -> ffmpeg/COLMAP -> Brush,
+Goal: everything worldlabs-mcp does is available in GaussianCraft (app, CLI and MCP), so
+GaussianCraft has two ways to make splats: **DIY** (local capture -> ffmpeg/COLMAP -> Brush,
 free) and **World Labs Marble** (cloud generation at worldlabs.ai, paid API credits).
 
 worldlabs-mcp stays untouched until every row below is Have or N/A and Sandra decides to
 retire it.
 
 Source inventory taken 2026-12-02 from `worldlabs-mcp/src/worldlabs_mcp/server.py` (MCP
-tools) and `api_bridge.py` (webapp REST routes). Status legend: **Have** (in splatcraft
+tools) and `api_bridge.py` (webapp REST routes). Status legend: **Have** (in GaussianCraft
 today), **Partial**, **Missing**, **N/A** (replaced by the native app), **Inspect** (purpose
 not yet read closely enough to plan).
 
@@ -17,7 +17,7 @@ web-app credits. Every place that shows a balance must say so.
 
 ## Account and key
 
-| worldlabs-mcp | splatcraft today | Status | Tier |
+| worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
 | `GET /credits` live balance | `splat_worlds action=credits`, `client.credits()` | Have | - |
 | Local credit tally | ledger (`action=ledger`, spend vs cap, default cap 4500) | Have | - |
@@ -27,7 +27,7 @@ web-app credits. Every place that shows a balance must say so.
 
 ## Generation
 
-| worldlabs-mcp | splatcraft today | Status | Tier |
+| worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
 | `generate_world_from_text`, `/generate/text` | `generate` kind text | Have | - |
 | `generate_world_from_image`, `/generate/image` | `generate` kind image | Have | - |
@@ -40,7 +40,7 @@ web-app credits. Every place that shows a balance must say so.
 
 ## Operations, worlds and assets
 
-| worldlabs-mcp | splatcraft today | Status | Tier |
+| worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
 | `get_operation`, `/operations/{id}` | `status` | Have | - |
 | `wait_for_world` | `status` with wait | Have | - |
@@ -54,9 +54,9 @@ web-app credits. Every place that shows a balance must say so.
 
 ## Prompts, gallery and help
 
-| worldlabs-mcp | splatcraft today | Status | Tier |
+| worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
-| `/prompts` saved prompt library (list, save, delete) | `splat_prompts` / `splatcraft-cli prompts` (`<data>/prompts.json`) | Have | 7 |
+| `/prompts` saved prompt library (list, save, delete) | `splat_prompts` / `gaussiancraft-cli prompts` (`<data>/prompts.json`) | Have | 7 |
 | `gallery_explore`, `/gallery`, `/gallery/search` (public worlds by tag: curated, stylized, realism, interior, hq, fantasy, sci-fi) | `worlds action=gallery` / `gallery_fetch` (CLI, MCP, Worlds panel) | Have | 7 |
 | `generate_world_prompt` (idea -> Marble-optimized prompt) | none | Missing | 9 |
 | `refine_with_local_llm`, `/llm/refine` | none | Missing | 9 |
@@ -65,7 +65,7 @@ web-app credits. Every place that shows a balance must say so.
 
 ## LLM layer (worldlabs-mcp has its own)
 
-| worldlabs-mcp | splatcraft today | Status | Tier |
+| worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
 | `/llm/discover`, `/llm/models`, `/llm/loaded`, `/llm/gpus` | none | Missing | 9 |
 | `/llm/providers`, `/settings/llm`, `/settings/llm/key` | none | Missing | 9 |
@@ -75,10 +75,10 @@ web-app credits. Every place that shows a balance must say so.
 
 ## Exports and hand-off to other apps
 
-| worldlabs-mcp | splatcraft today | Status | Tier |
+| worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
-| `/export/blender` (spz + glb, then blender-mcp) | `export target=blender`: .blend via background Blender (CLI, MCP `splat_export`, Library button). The original posted to blender-mcp routes that do not exist, so splatcraft's version is the first working one | Have | 8 |
-| `/export/unity3d` (posted to unity3d-mcp `/api/worldlabs/import`, a route that does not exist) | `export target=unity3d`: files into `Assets/SplatCraft/<name>/`, optional glTFast, headless verify | Have | 8 |
+| `/export/blender` (spz + glb, then blender-mcp) | `export target=blender`: .blend via background Blender (CLI, MCP `splat_export`, Library button). The original posted to blender-mcp routes that do not exist, so GaussianCraft's version is the first working one | Have | 8 |
+| `/export/unity3d` (posted to unity3d-mcp `/api/worldlabs/import`, a route that does not exist) | `export target=unity3d`: files into `Assets/GaussianCraft/<name>/`, optional glTFast, headless verify | Have | 8 |
 | `/export/resonite` (OSC to a receiver Resonite does not have) | `export target=resonite` via XRCraft: splat URL to paste, collider via ResoniteLink mesh-JSON | Have (live run pending) | 8 |
 | `/export/overte`, `/export/overte/status` | `export target=overte` via XRCraft: Model entity from the asset server, panorama Zone (no splat renderer in Overte) | Have (live-tested headless) | 8 |
 | `/marble-adventure/launch`, `/status` (Godot hub) | `hub action=launch|status` | Have (live-tested) | 8 |
@@ -87,7 +87,7 @@ web-app credits. Every place that shows a balance must say so.
 
 ## VR / spatial and media sources
 
-| worldlabs-mcp | splatcraft today | Status | Tier |
+| worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
 | `/avatars/place`, `/avatars/status`, `spawn_agent_avatar` | none | Missing | 8 |
 | `place_world_tv` | none | Missing | 8 |
@@ -95,13 +95,13 @@ web-app credits. Every place that shows a balance must say so.
 | `/plex/*` (browse Plex, Plex video -> world) | `plex` op: browse, clip (ffmpeg, 60 s max), generate (gated) + Media Sources panel | Have (needs a stored token) | 8 |
 | `/paintings`, `/paintings/generate` (painting collection -> world) | `paintings` op: list, generate (gated) + Media Sources panel | Have | 8 |
 | `/narration`, `/narration/stream`, `/tts/*` | none | Missing | 8 (low) |
-| `/adb/devices` | - | Dropped (no use in splatcraft) | - |
+| `/adb/devices` | - | Dropped (no use in GaussianCraft) | - |
 | `/scenes`, `/scenes/bake` | - | Inspect | 8 |
 | `/default-agent` | - | Inspect | 8 |
 
 ## Service plumbing
 
-| worldlabs-mcp | splatcraft today | Status | Tier |
+| worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
 | `/health`, `/status`, `/v1/status`, `/v1/diagnostics`, `/system`, `/system/stats`, `/capabilities`, `/skills` | `status`, engine probe, `--smoke` | Partial | 10 |
 | `/logs/stream` | - | N/A (native app log view in Help) | - |

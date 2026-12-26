@@ -1,14 +1,14 @@
-# SplatCraft PRD
+# GaussianCraft PRD
 
-**Repo:** `splatcraft` (Pure-Rust ArtCraft pattern, 9 crates)
+**Repo:** `gaussiancraft` (Pure-Rust ArtCraft pattern, 9 crates)
 **Version:** 0.1.0 (workspace.package)
-**Transport:** MCP 2026-07-28 stdio (`splatcraft-cli mcp`); no control port claimed
+**Transport:** MCP 2026-07-28 stdio (`gaussiancraft-cli mcp`); no control port claimed
 **Crates:** `splat-formats` (PLY/SPZ codecs) / `splat-ops` (crop, prune,
 transform, merge, reduce_sh) / `splat-view` (`LiveScene` via wgpu-3dgs-viewer
 0.8) / `splat-worlds` (Marble client, fake-transport tests) / `splat-train`
 (tool locator, planner, supervisor) / `craft-secrets` (env first, OS store
-second) / `splatcraft-core` (L1 `dispatch`) / `splatcraft-mcp` (L2 CLI+MCP,
-hidden `job-run`) / `splatcraft-app` (L3 egui viewport)
+second) / `gaussiancraft-core` (L1 `dispatch`) / `gaussiancraft-mcp` (L2 CLI+MCP,
+hidden `job-run`) / `gaussiancraft-app` (L3 egui viewport)
 
 ## 1. Problem
 
@@ -35,9 +35,9 @@ generate, and train splats without moving secrets through the LLM context.
 - `worlds`: Marble ledger/credits/generate/status/fetch/list behind a
   `Transport` trait; scripted fake only, no live call yet. Spend guard:
   dry run unless `confirm_spend` is true, JSONL ledger after POST, cap
-  `SPLATCRAFT_MARBLE_CAP` (default 4500), per-call `max_credits` can only
+  `GAUSSIANCRAFT_MARBLE_CAP` (default 4500), per-call `max_credits` can only
   lower it. See `SECRETS_STANDARD.md`: no MCP tool or bus op touches
-  secrets; only `splatcraft-cli secret set|status|delete`.
+  secrets; only `gaussiancraft-cli secret set|status|delete`.
 - `mesh`: GLB box collider from the file's own finite positions. Marble's
   downloaded collider stays a fetch asset.
 - `recolor`: tints near-grey SH DC with `pastoral`, `cyberpunk`, or `ova`,
@@ -76,7 +76,7 @@ generate, and train splats without moving secrets through the LLM context.
 
 No SH rotation math before `reduce_sh`; no live Marble spend without owner
 confirmation; no committed binaries or engines in the repo
-(`SPLATCRAFT_TOOLS` lives outside, Goliath default `D:\Dev\tools\splatcraft`);
+(`GAUSSIANCRAFT_TOOLS` lives outside, Goliath default `D:\Dev\tools\splatcraft`);
 no second trainer before Brush flags are stable; no NSIS installer. The
 release is the two executables and the portable zip.
 
@@ -90,7 +90,7 @@ branches only, merged and deleted same day); install requests follow
 ## 5. Gates
 
 `just fmt-check`, `just check`, `just test`, `just build-release`, then
-`splatcraft --smoke`. `just ci` runs the first three. Render tests skip
+`gaussiancraft --smoke`. `just ci` runs the first three. Render tests skip
 with a stderr note when no GPU adapter exists.
 
 ## 6. UI/UX Architecture and Menu Bar
@@ -104,6 +104,6 @@ The shell follows the Craft 8-menu bar. The bus is `dispatch(op, args)`. There i
 - `Modify`: Crop, Prune, Transform, and Reduce SH append steps. Clear Edit Steps empties the list. Run Edit Pipeline calls `edit`.
 - `Commands`: Run Headless Render, Plan Training Job, Convert PLY to SPZ, Build Collision Mesh (`mesh`), Recolor Grey Splats (`recolor`), Check Marble Credits, Cancel Training Job.
 - `Window`: Reset Layout, plus toggles labelled 3D Viewport, Job Supervisor Drawer (the toolbox), and Inspector Dock.
-- `Help`: Command Palette (`Ctrl+K`), Keyboard Shortcuts (`F1`), Project Files and Docs, Licenses and Notices, About SplatCraft.
+- `Help`: Command Palette (`Ctrl+K`), Keyboard Shortcuts (`F1`), Project Files and Docs, Licenses and Notices, About GaussianCraft.
 
 Hover-switching between open menus is not implemented (`switch_on_hover_note` is empty). `--smoke` checks that `mesh`, `recolor`, and `recipe` are on the bus.

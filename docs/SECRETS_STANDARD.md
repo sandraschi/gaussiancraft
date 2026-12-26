@@ -1,8 +1,8 @@
 # Secrets standard for craft apps
 
-Written for splatcraft, meant to be copied into every craft app (moneycraft and others) and
+Written for GaussianCraft, meant to be copied into every craft app (moneycraft and others) and
 into the fleet standards. The reference implementation is the `craft-secrets` crate in this
-repo; it has no splatcraft dependencies and can be lifted out as is.
+repo; it has no GaussianCraft dependencies and can be lifted out as is.
 
 ## Rules
 
@@ -10,7 +10,7 @@ repo; it has no splatcraft dependencies and can be lifted out as is.
    (Windows Credential Manager, macOS Keychain, Secret Service on Linux). Nothing else: no
    dotfiles, no keys in committed config, no keys in MCP host config unless the owner chooses
    the env route knowingly.
-2. **Naming:** credential store service = the app name (`splatcraft`); entry =
+2. **Naming:** credential store service = the app name (`gaussiancraft`); entry =
    `<provider>-api-key` (`worldlabs-api-key`); environment variable = the provider's own
    conventional name (`WORLDLABS_API_KEY`). One short CLI name per secret (`worlds`).
    LLM provider keys are shared by all craft apps, so their service is `craft-ai`
@@ -33,7 +33,7 @@ repo; it has no splatcraft dependencies and can be lifted out as is.
 6. **Missing secret is a typed `auth` error** that names both fixes: the env var and the
    `secret set` command.
 7. **Keys that spend money** also get a dry-run default, an explicit confirm flag and a
-   cumulative cap (see splatcraft `worlds`). A stored key is not a license to spend.
+   cumulative cap (see GaussianCraft `worlds`). A stored key is not a license to spend.
 8. **Tests use `MemStore`.** One `#[ignore]` test touches the real store; run it on purpose
    with `cargo test -p craft-secrets -- --ignored`.
 
@@ -42,13 +42,13 @@ repo; it has no splatcraft dependencies and can be lifted out as is.
 ```rust
 use craft_secrets::{resolve, OsStore};
 
-let key = resolve(&OsStore, "WORLDLABS_API_KEY", "splatcraft", "worldlabs-api-key")?
+let key = resolve(&OsStore, "WORLDLABS_API_KEY", "gaussiancraft", "worldlabs-api-key")?
     .ok_or(/* auth error naming both fixes */)?;
 client.header("WLT-Api-Key", key.expose());
 ```
 
 Each app keeps a small `KNOWN` table (name, env var, service, entry, purpose) like
-`crates/splatcraft-core/src/secrets.rs`, and a `secret` CLI subcommand with `status`, `set`
+`crates/gaussiancraft-core/src/secrets.rs`, and a `secret` CLI subcommand with `status`, `set`
 and `delete`.
 
 ## What this does not protect against

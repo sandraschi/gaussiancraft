@@ -1,10 +1,10 @@
-# Onboarding - splatcraft
+# Onboarding - GaussianCraft
 
 The app walks you through the same steps under Help > Setup.
 
 ## What this is for
 
-splatcraft makes, edits, views and hands over Gaussian splats. Viewing, editing, converting
+GaussianCraft makes, edits, views and hands over Gaussian splats. Viewing, editing, converting
 and exporting work out of the box. Making new splats needs either the free DIY engines or a
 World Labs account; both are optional.
 
@@ -13,7 +13,7 @@ World Labs account; both are optional.
 - **DIY engines**: free (ffmpeg, COLMAP, Brush; optional GLOMAP and Apple SHARP).
 - **World Labs Marble**: paid. Needs a World Labs account with **API credits** bought on
   platform.worldlabs.ai (a credit card is needed there). Web-app credits do not work for the
-  API. A world costs about 1500 credits. splatcraft never spends without your confirmation
+  API. A world costs about 1500 credits. GaussianCraft never spends without your confirmation
   and stops at its spend cap (default 4500 credits).
 - **Plex** (optional media source): your own Plex server and its token; no cost.
 - **LLM chat** (optional): local models (Ollama, LM Studio) are free; cloud providers bill
@@ -28,14 +28,14 @@ World Labs account; both are optional.
 
 ## First-timer setup steps
 
-1. Start splatcraft. The welcome screen opens; close it and open Help > Setup.
+1. Start GaussianCraft. The welcome screen opens; close it and open Help > Setup.
 2. **DIY engines**: Settings > DIY Engines > Tools folder > Browse, pick the folder with the
    tools, Save folder, Scan again. Check versions confirms each tool runs.
 3. **World Labs** (optional): on platform.worldlabs.ai create an API key and buy API credits.
-   In splatcraft: Settings > World Labs, paste the key into the masked field, Save, then
+   In GaussianCraft: Settings > World Labs, paste the key into the masked field, Save, then
    Check account. The key goes to the operating system's credential store and is never shown
    again.
-4. **Plex** (optional): run `splatcraft-cli secret set plex` and paste your Plex token.
+4. **Plex** (optional): run `gaussiancraft-cli secret set plex` and paste your Plex token.
 5. Open a splat (File > Open) or the sample scene (File > Open Sample Scene).
 
 ## Pitfalls (read before you click Publish)
@@ -50,9 +50,9 @@ World Labs account; both are optional.
 
 - Help > Diagnostics: engines found, keys set (never shown), asset server state.
   Online checks adds the World Labs account and local LLM runtimes.
-- `splatcraft-cli diagnostics --online` prints the same report.
+- `gaussiancraft-cli diagnostics --online` prints the same report.
 
 ## Declared doubles (if any)
 
-- worldlabs-mcp and splatmaker-mcp cover overlapping ground; splatcraft absorbs their
+- worldlabs-mcp and splatmaker-mcp cover overlapping ground; GaussianCraft absorbs their
   functions and they stay untouched.

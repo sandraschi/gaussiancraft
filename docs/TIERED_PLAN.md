@@ -1,5 +1,7 @@
 # SplatCraft - Tiered Execution Plan
 
+The app is called GaussianCraft since 2026-12-26. This plan is a record and keeps the old name.
+
 **Parent Standard:** [`RUST_ARTCRAFT_STANDARD.md`](../../mcp-central-docs/standards/RUST_ARTCRAFT_STANDARD.md)  
 **Menu Bar Standard:** [`CRAFT_MENU_BAR_STANDARD.md`](../../mcp-central-docs/standards/rust-artcraft/CRAFT_MENU_BAR_STANDARD.md)  
 **Architecture Model:** Fleet scorecard is 4 tiers. This repo adds Tier 5.  

@@ -1,11 +1,11 @@
 # Feature names audit (Craft naming rule, RFC-0029)
 
-User-visible names in SplatCraft (labels, menus, presets, skins, help, README, release
+User-visible names in GaussianCraft (labels, menus, presets, skins, help, README, release
 text) use our own descriptive words, not another company's product or feature names, and
 not the names of studios or franchises. The rule is storytold/craft-contrib
 `standards/naming.md`.
 
-The rule is enforced by a test: `crates/splatcraft-core/tests/it/naming.rs` (runs in
+The rule is enforced by a test: `crates/gaussiancraft-core/tests/it/naming.rs` (runs in
 `cargo test` and `cargo xtask ci`). It fails if a name already scrubbed comes back outside
 a line marked `legacy-alias` or one of the history files listed below.
 
@@ -62,8 +62,8 @@ compatibility statements):
 
 ## Not audited here
 
-- The app name "SplatCraft" against other products. Checked only against the Craft family
-  and the fleet so far.
+- The app name "GaussianCraft" in the trademark registers. It replaced "SplatCraft" on 2026-12-26; another
+  project (`fabianfreund/SplatCraft`) also uses that name.
 - A trademark register search (USPTO, EUIPO, WIPO) for "Pastoral" and "Starship Console".
   Both are ordinary descriptive words used by many unrelated products; CelCraft uses the
   same two names.
