@@ -1,9 +1,9 @@
-//! splatcraft L3: Craft workstation (Pattern 2, viewport-centric).
+//! GaussianCraft L3: Craft workstation (Pattern 2, viewport-centric).
 //!
 //! The window state and what the buttons do. The parts of the window live in
 //! `app/`: menu bar, toolbox, inspector, dialogs, files, welcome screen, and
 //! `work`, which runs long calls on a thread. Everything goes through
-//! `splatcraft_core::dispatch` in-process.
+//! `gaussiancraft_core::dispatch` in-process.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
@@ -22,9 +22,9 @@ mod work;
 use craft_biz_ui::chat::ChatPanel;
 use craft_biz_ui::skins::{self, SkinId, SkinState};
 use eframe::{egui, egui_wgpu, wgpu};
+use gaussiancraft_core::{dispatch, error_json};
 use serde_json::{json, Value};
 use splat_view::{LiveScene, View};
-use splatcraft_core::{dispatch, error_json};
 
 use crate::help::HelpBrowser;
 use crate::panels::board::{BoardAction, BoardState};
@@ -107,7 +107,7 @@ pub struct SplatApp {
     result_file: Option<String>,
     status_text: String,
     recent: Vec<String>,
-    /// Shared craft skin (craft-biz-ui), saved in %LOCALAPPDATA%\splatcraft\skin.json.
+    /// Shared craft skin (craft-biz-ui), saved in %LOCALAPPDATA%\gaussiancraft\skin.json.
     skin: SkinState,
     settings: SettingsState,
     /// Shared chat dock (Window > Chat, Ctrl+J).
@@ -205,7 +205,7 @@ impl Default for SplatApp {
             status_text: "Ready. Open a splat, or press Ctrl+K for all commands".to_string(),
             recent: Vec::new(),
             skin: SkinState {
-                app: "splatcraft".to_string(),
+                app: "gaussiancraft".to_string(),
                 ..SkinState::default()
             },
             settings: SettingsState::default(),
@@ -342,7 +342,7 @@ impl SplatApp {
     pub fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
         apply_text_scale(&cc.egui_ctx);
         let mut app = Self {
-            skin: SkinState::load("splatcraft"),
+            skin: SkinState::load("gaussiancraft"),
             ..Self::default()
         };
         if let Some(light) = start.shot.as_ref().and_then(|s| s.light) {
@@ -426,7 +426,7 @@ impl SplatApp {
         self.status_text = title.to_string();
     }
 
-    fn set_error(&mut self, title: &str, e: splatcraft_core::Error) {
+    fn set_error(&mut self, title: &str, e: gaussiancraft_core::Error) {
         self.result_title = title.to_string();
         self.result = serde_json::to_string_pretty(&error_json(&e)).unwrap_or_default();
         self.result_file = None;
@@ -571,7 +571,7 @@ impl SplatApp {
     fn do_worlds(&mut self) {
         match self.worlds.build_args() {
             Ok(args) => self.do_worlds_args(args),
-            Err(e) => self.set_error("worlds", splatcraft_core::Error::Invalid(e)),
+            Err(e) => self.set_error("worlds", gaussiancraft_core::Error::Invalid(e)),
         }
     }
 
@@ -1055,7 +1055,7 @@ impl SplatApp {
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         egui::Panel::bottom("statusbar").show(ui, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(format!("v{}", splatcraft_core::VERSION));
+                ui.label(format!("v{}", gaussiancraft_core::VERSION));
                 ui.separator();
                 let chip = ui.small_button(&self.credit_chip_label).on_hover_text(
                     "Asks World Labs for your API credits (platform.worldlabs.ai; separate from web credits)",
@@ -1100,7 +1100,7 @@ pub fn run_smoke_checks() -> Result<Vec<String>, String> {
     lines.push(format!("menu parity: {} ops on dispatch", ops_arr.len()));
     let eng = dispatch("engine_status", &json!({})).map_err(|e| e.to_string())?;
     lines.push(format!("engines: {} of {} up", eng["up"], eng["total"]));
-    let dir = std::env::temp_dir().join(format!("splatcraft-smoke-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("gaussiancraft-smoke-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let ply = dir.join("s.ply").to_string_lossy().into_owned();
     let spz = dir.join("s.spz").to_string_lossy().into_owned();
@@ -1197,7 +1197,7 @@ pub fn run_smoke_checks() -> Result<Vec<String>, String> {
         "Project Files and Docs...",
         "Licenses and Notices...",
         "Welcome Screen...",
-        "About SplatCraft",
+        "About GaussianCraft",
         "Settings... (Ctrl+,)",
     ] {
         check_string_for_tofu(s).map_err(|e| e.to_string())?;
@@ -1216,9 +1216,9 @@ mod tests {
         static DATA: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
         DATA.get_or_init(|| {
             let dir =
-                std::env::temp_dir().join(format!("splatcraft-app-test-{}", std::process::id()));
+                std::env::temp_dir().join(format!("gaussiancraft-app-test-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
-            // The user's data folder, moved; SPLATCRAFT_DATA itself is shown in Settings.
+            // The user's data folder, moved; GAUSSIANCRAFT_DATA itself is shown in Settings.
             std::env::set_var("LOCALAPPDATA", &dir);
             std::env::set_var("XDG_DATA_HOME", &dir);
             dir

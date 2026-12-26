@@ -236,9 +236,9 @@ impl SplatApp {
         );
     }
 
-    /// Open the sample scene. It is made by splatcraft itself the first time.
+    /// Open the sample scene. It is made by GaussianCraft itself the first time.
     pub(super) fn open_sample(&mut self) {
-        match splatcraft_core::datadir::data_dir() {
+        match gaussiancraft_core::datadir::data_dir() {
             Ok(dir) => {
                 let p = dir.join("samples").join(super::SAMPLE_FILE);
                 if p.is_file() {

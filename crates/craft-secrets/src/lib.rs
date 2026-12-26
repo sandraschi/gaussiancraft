@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn names_are_validated() {
-        assert!(check_name("service", "splatcraft").is_ok());
+        assert!(check_name("service", "gaussiancraft").is_ok());
         assert!(check_name("entry", "worldlabs-api-key").is_ok());
         assert!(check_name("entry", "").is_err());
         assert!(check_name("entry", "a b").is_err());

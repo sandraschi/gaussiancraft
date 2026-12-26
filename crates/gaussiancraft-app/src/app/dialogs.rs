@@ -73,9 +73,9 @@ impl SplatApp {
                     ("What changed", "/blob/master/CHANGELOG.md"),
                     ("Report a problem", "/issues"),
                 ] {
-                    ui.hyperlink_to(label, format!("https://github.com/sandraschi/splatcraft{page}"));
+                    ui.hyperlink_to(label, format!("https://github.com/sandraschi/gaussiancraft{page}"));
                 }
-                ui.small("Keys: Settings > World Labs, or `splatcraft-cli secret set worlds`. Stored values are never shown.");
+                ui.small("Keys: Settings > World Labs, or `gaussiancraft-cli secret set worlds`. Stored values are never shown.");
                 if ui.button("Close").clicked() {
                     self.active_dialog = None;
                 }
@@ -83,8 +83,8 @@ impl SplatApp {
         }
         if dlg == Some(ActiveDialog::LicensesNotices) {
             egui::Window::new("Licenses and Notices").show(ctx, |ui| {
-                ui.label("splatcraft: MIT OR Apache-2.0. 100% Safe Rust in L3 (forbid unsafe).");
-                ui.label("Crates: splat-formats, splat-ops, splat-view (wgpu-3dgs-viewer 0.8), splat-worlds, splat-train, craft-secrets, splatcraft-core, splatcraft-mcp, splatcraft-app.");
+                ui.label("GaussianCraft: MIT OR Apache-2.0. 100% Safe Rust in L3 (forbid unsafe).");
+                ui.label("Crates: splat-formats, splat-ops, splat-view (wgpu-3dgs-viewer 0.8), splat-worlds, splat-train, craft-secrets, gaussiancraft-core, gaussiancraft-mcp, gaussiancraft-app.");
                 ui.label("Third-party: eframe/egui 0.37, wgpu 30, serde_json, clap, reqwest (rustls), keyring, png, pollster.");
                 ui.label("SPZ layout verified against the reference `spz` crate; no code copied.");
                 if ui.button("Close").clicked() {
@@ -93,12 +93,12 @@ impl SplatApp {
             });
         }
         if dlg == Some(ActiveDialog::About) {
-            egui::Window::new("About SplatCraft").show(ctx, |ui| {
-                ui.heading("SplatCraft");
-                ui.label(format!("Version {}", splatcraft_core::VERSION));
+            egui::Window::new("About GaussianCraft").show(ctx, |ui| {
+                ui.heading("GaussianCraft");
+                ui.label(format!("Version {}", gaussiancraft_core::VERSION));
                 ui.label("Views, edits and converts Gaussian splats, on this computer.");
                 ui.label("Making new splats needs separate programs or a World Labs account.");
-                ui.label(concat!("Commit ", env!("SPLATCRAFT_COMMIT")));
+                ui.label(concat!("Commit ", env!("GAUSSIANCRAFT_COMMIT")));
                 if ui.button("Close").clicked() {
                     self.active_dialog = None;
                 }
@@ -162,7 +162,7 @@ impl SplatApp {
                 ui.label("This format is converted by a separate program, splat-transform by PlayCanvas (MIT licence). It is not installed on this computer.");
                 ui.label(format!(
                     "If you say yes, bunx downloads {} from the npm registry and runs it. Your splat file is not sent anywhere.",
-                    splatcraft_core::ops::SPLAT_TRANSFORM_PACKAGE
+                    gaussiancraft_core::ops::SPLAT_TRANSFORM_PACKAGE
                 ));
                 ui.horizontal(|ui| {
                     if ui.button("Download and convert").clicked() {

@@ -13,7 +13,7 @@ fn main() {
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "not known (built outside a git checkout)".to_owned());
-    println!("cargo:rustc-env=SPLATCRAFT_COMMIT={commit}");
+    println!("cargo:rustc-env=GAUSSIANCRAFT_COMMIT={commit}");
     println!("cargo:rerun-if-changed=build.rs");
     let log = "../../.git/logs/HEAD";
     if std::path::Path::new(log).exists() {

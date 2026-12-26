@@ -1,17 +1,17 @@
 [package]
-name = "splatcraft"
-description = "splatcraft L3: egui desktop host calling splatcraft-core in-process"
+name = "gaussiancraft"
+description = "gaussiancraft L3: egui desktop host calling gaussiancraft-core in-process"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "splatcraft"
+name = "gaussiancraft"
 path = "src/main.rs"
 
 [dependencies]
-splatcraft-core = { path = "../splatcraft-core" }
+gaussiancraft-core = { path = "../gaussiancraft-core" }
 splat-view = { path = "../splat-view" }
 serde_json = { workspace = true }
 eframe = { version = "0.37", features = ["wgpu"] }
