@@ -1,8 +1,8 @@
-//! Where splatcraft keeps its own files: settings, spend ledger, jobs, fetched
+//! Where GaussianCraft keeps its own files: settings, spend ledger, jobs, fetched
 //! worlds.
 //!
-//! `SPLATCRAFT_DATA` wins. Otherwise it is the user's application data folder
-//! (`%LOCALAPPDATA%\splatcraft` on Windows). Up to version 0.4.0 it was `data`
+//! `GAUSSIANCRAFT_DATA` wins. Otherwise it is the user's application data folder
+//! (`%LOCALAPPDATA%\gaussiancraft` on Windows). Up to version 0.4.0 it was `data`
 //! in whatever folder the program was started from. If such a folder is found
 //! and the new one holds nothing yet, it stays in use: a small file
 //! `location.txt` in the new folder names it. Nothing is copied, moved or lost,
@@ -29,14 +29,14 @@ fn default_dir() -> Result<PathBuf> {
     } else {
         env_dir("XDG_DATA_HOME").or_else(|| env_dir("HOME").map(|h| h.join(".local").join("share")))
     };
-    base.map(|b| b.join("splatcraft")).ok_or_else(|| {
+    base.map(|b| b.join("gaussiancraft")).ok_or_else(|| {
         Error::Invalid(
-            "no application data folder is known; set SPLATCRAFT_DATA to a folder".into(),
+            "no application data folder is known; set GAUSSIANCRAFT_DATA to a folder".into(),
         )
     })
 }
 
-/// True when a folder holds files splatcraft wrote (many projects have a folder
+/// True when a folder holds files GaussianCraft wrote (many projects have a folder
 /// called `data`).
 fn is_ours(dir: &Path) -> bool {
     let settings = || {
@@ -103,10 +103,10 @@ fn choose(home: &Path, older: &[PathBuf], may_adopt: bool) -> Result<PathBuf> {
 }
 
 /// The data folder. Not a user path: the folders given to an agent do not
-/// apply to it, and an agent never makes splatcraft take over a found folder.
+/// apply to it, and an agent never makes GaussianCraft take over a found folder.
 pub fn data_dir() -> Result<PathBuf> {
     let agent = paths::automation_roots().is_some();
-    if let Some(raw) = env_dir("SPLATCRAFT_DATA") {
+    if let Some(raw) = env_dir("GAUSSIANCRAFT_DATA") {
         return if agent {
             Ok(std::path::absolute(raw)?)
         } else {

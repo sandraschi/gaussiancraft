@@ -135,7 +135,7 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let d = tempfile::tempdir().unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", d.path());
+        std::env::set_var("GAUSSIANCRAFT_DATA", d.path());
         std::env::set_var("WORLDLABS_API_KEY", "sk-test-not-a-real-key-123");
         let r = diagnostics(&json!({})).unwrap();
         std::env::remove_var("WORLDLABS_API_KEY");

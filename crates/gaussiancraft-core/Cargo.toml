@@ -1,6 +1,6 @@
 [package]
-name = "splatcraft-core"
-description = "splatcraft L1: the single dispatch bus shared by CLI, MCP and app"
+name = "gaussiancraft-core"
+description = "gaussiancraft L1: the single dispatch bus shared by CLI, MCP and app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ splat-view = { path = "../splat-view" }
 splat-worlds = { path = "../splat-worlds" }
 splat-train = { path = "../splat-train" }
 craft-secrets = { path = "../craft-secrets" }
-# The rev craft-biz-ui pins (splatcraft-app), so there is one copy in the build.
+# The rev craft-biz-ui pins (gaussiancraft-app), so there is one copy in the build.
 craft-ai-core = { git = "https://github.com/sandraschi/aicraft", rev = "4994b7c389c46645132231b7196d7f059d03f1a2" }
 serde = { workspace = true }
 serde_json = { workspace = true }

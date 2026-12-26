@@ -275,11 +275,11 @@ mod tests {
         let _g = crate::ENV_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        std::env::remove_var("SPLATCRAFT_ROOT");
+        std::env::remove_var("GAUSSIANCRAFT_ROOT");
         let d = tempfile::tempdir().unwrap();
         let data = d.path().join("data");
         std::fs::create_dir_all(&data).unwrap();
-        std::env::set_var("SPLATCRAFT_DATA", &data);
+        std::env::set_var("GAUSSIANCRAFT_DATA", &data);
         std::fs::write(
             data.join("marble-ledger.jsonl"),
             "{\"event\":\"submit\",\"operation_id\":\"op1\",\"name\":\"Castle\",\"kind\":\"text\",\"model\":\"m\"}\n\
