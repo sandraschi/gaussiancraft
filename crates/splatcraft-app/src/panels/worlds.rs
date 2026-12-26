@@ -424,10 +424,10 @@ impl WorldsPanelState {
 pub fn show(ui: &mut egui::Ui, state: &mut WorldsPanelState) -> WorldsUiEvent {
     state.tick_poll();
     let mut event = WorldsUiEvent::None;
-    ui.label(egui::RichText::new("Marble Worlds").strong());
-    ui.small("Dry run by default. Spend and delete require explicit confirmation.");
+    ui.label(egui::RichText::new("World Labs worlds").strong());
+    ui.small("Plans first. Spending credits and deleting need your confirmation.");
     ui.horizontal(|ui| {
-        ui.label("action");
+        let label = ui.label("action");
         egui::ComboBox::from_id_salt("worlds_action")
             .selected_text(state.action.clone())
             .show_ui(ui, |ui| {
@@ -437,41 +437,53 @@ pub fn show(ui: &mut egui::Ui, state: &mut WorldsPanelState) -> WorldsUiEvent {
                 ] {
                     ui.selectable_value(&mut state.action, a.to_string(), a);
                 }
-            });
+            })
+            .response
+            .labelled_by(label.id);
     });
 
     match state.action.as_str() {
         "generate" => {
             ui.horizontal(|ui| {
-                ui.label("kind");
+                let label = ui.label("kind");
                 egui::ComboBox::from_id_salt("worlds_kind")
                     .selected_text(state.kind.clone())
                     .show_ui(ui, |ui| {
                         for k in ["text", "image", "multi-image", "video"] {
                             ui.selectable_value(&mut state.kind, k.to_string(), k);
                         }
-                    });
-                ui.label("model");
+                    })
+                    .response
+                    .labelled_by(label.id);
+                let label = ui.label("model");
                 egui::ComboBox::from_id_salt("worlds_model")
                     .selected_text(state.model.clone())
                     .show_ui(ui, |ui| {
                         for m in ["marble-1.1", "marble-1.1-plus"] {
                             ui.selectable_value(&mut state.model, m.to_string(), m);
                         }
-                    });
+                    })
+                    .response
+                    .labelled_by(label.id);
             });
-            ui.label("prompt:");
-            ui.text_edit_singleline(&mut state.prompt);
+            let label = ui.label("prompt:");
+            ui.text_edit_singleline(&mut state.prompt)
+                .labelled_by(label.id);
             if matches!(state.kind.as_str(), "image" | "video") {
-                ui.label("https url (or local file / media_asset_id below):");
-                ui.text_edit_singleline(&mut state.url);
-                ui.label("local file:");
-                ui.text_edit_singleline(&mut state.file);
-                ui.label("or existing media_asset_id:");
-                ui.text_edit_singleline(&mut state.media_asset_id);
+                let label = ui.label("https url (or local file / media_asset_id below):");
+                ui.text_edit_singleline(&mut state.url)
+                    .labelled_by(label.id);
+                let label = ui.label("local file:");
+                ui.text_edit_singleline(&mut state.file)
+                    .labelled_by(label.id);
+                let label = ui.label("or existing media_asset_id:");
+                ui.text_edit_singleline(&mut state.media_asset_id)
+                    .labelled_by(label.id);
             } else if state.kind == "multi-image" {
-                ui.label("multi_images JSON ([{\"azimuth\":0,\"url\":\"https://...\"}, ...]):");
-                ui.text_edit_multiline(&mut state.multi_images_raw);
+                let label =
+                    ui.label("multi_images JSON ([{\"azimuth\":0,\"url\":\"https://...\"}, ...]):");
+                ui.text_edit_multiline(&mut state.multi_images_raw)
+                    .labelled_by(label.id);
             }
             ui.checkbox(
                 &mut state.confirm_spend,
@@ -480,8 +492,9 @@ pub fn show(ui: &mut egui::Ui, state: &mut WorldsPanelState) -> WorldsUiEvent {
         }
         "status" => {
             ui.horizontal(|ui| {
-                ui.label("operation_id");
-                ui.text_edit_singleline(&mut state.operation_id);
+                let label = ui.label("operation_id");
+                ui.text_edit_singleline(&mut state.operation_id)
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
                 if state.is_polling() {
@@ -495,7 +508,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut WorldsPanelState) -> WorldsUiEvent {
         }
         "gallery" => {
             ui.horizontal(|ui| {
-                ui.label("tag");
+                let label = ui.label("tag");
                 egui::ComboBox::from_id_salt("worlds_gallery_tag")
                     .selected_text(state.gallery_tag.clone())
                     .show_ui(ui, |ui| {
@@ -504,39 +517,47 @@ pub fn show(ui: &mut egui::Ui, state: &mut WorldsPanelState) -> WorldsUiEvent {
                         ] {
                             ui.selectable_value(&mut state.gallery_tag, t.to_string(), t);
                         }
-                    });
+                    })
+                    .response
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
-                ui.label("search");
-                ui.text_edit_singleline(&mut state.gallery_query);
+                let label = ui.label("search");
+                ui.text_edit_singleline(&mut state.gallery_query)
+                    .labelled_by(label.id);
             });
             ui.small("Public Marble community gallery (no API key or credits required).");
         }
         "get" => {
             ui.horizontal(|ui| {
-                ui.label("world_id");
-                ui.text_edit_singleline(&mut state.world_id);
+                let label = ui.label("world_id");
+                ui.text_edit_singleline(&mut state.world_id)
+                    .labelled_by(label.id);
             });
         }
         "delete" => {
             ui.horizontal(|ui| {
-                ui.label("world_id");
-                ui.text_edit_singleline(&mut state.world_id);
+                let label = ui.label("world_id");
+                ui.text_edit_singleline(&mut state.world_id)
+                    .labelled_by(label.id);
             });
             ui.checkbox(&mut state.confirm_delete, "Confirm permanent cloud delete");
         }
         "fetch" => {
             ui.horizontal(|ui| {
-                ui.label("world_id");
-                ui.text_edit_singleline(&mut state.world_id);
+                let label = ui.label("world_id");
+                ui.text_edit_singleline(&mut state.world_id)
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
-                ui.label("operation_id");
-                ui.text_edit_singleline(&mut state.operation_id);
+                let label = ui.label("operation_id");
+                ui.text_edit_singleline(&mut state.operation_id)
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
-                ui.label("dest (blank = <data>/worlds)");
-                ui.text_edit_singleline(&mut state.dest);
+                let label = ui.label("dest (blank = <data>/worlds)");
+                ui.text_edit_singleline(&mut state.dest)
+                    .labelled_by(label.id);
             });
         }
         _ => {}

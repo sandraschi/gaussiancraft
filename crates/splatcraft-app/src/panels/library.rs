@@ -171,22 +171,22 @@ pub fn show(ui: &mut egui::Ui, state: &mut LibraryState) -> Option<String> {
     let mut load_path = None;
     let mut export_path: Option<String> = None;
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Unified Splat Library").strong());
+        ui.label(egui::RichText::new("Library").strong());
         if ui.small_button("Refresh").clicked() {
             state.refresh();
         }
     });
     ui.small(format!(
-        "DIY: {} | Marble: {} | Local: {}",
+        "Trained here: {} | World Labs: {} | Other files: {}",
         state.count_diy, state.count_marble, state.count_local
     ));
     ui.horizontal(|ui| {
         let mut changed = false;
         for (val, label) in [
             ("all", "All"),
-            ("diy", "DIY"),
-            ("marble", "Marble"),
-            ("local", "Local"),
+            ("diy", "Trained here"),
+            ("marble", "World Labs"),
+            ("local", "Other"),
         ] {
             if ui
                 .selectable_label(state.source_filter == val, label)
@@ -202,7 +202,10 @@ pub fn show(ui: &mut egui::Ui, state: &mut LibraryState) -> Option<String> {
     });
     ui.horizontal(|ui| {
         ui.label("filter");
-        let resp = ui.text_edit_singleline(&mut state.query);
+        let label = ui.label("Search");
+        let resp = ui
+            .text_edit_singleline(&mut state.query)
+            .labelled_by(label.id);
         if resp.changed() {
             state.refresh();
         }

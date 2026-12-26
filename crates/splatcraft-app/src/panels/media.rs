@@ -153,12 +153,14 @@ pub fn show(ui: &mut egui::Ui, state: &mut MediaPanelState) -> MediaUiEvent {
                 "Folder layout: <root>/<artist>/<title>.<jpg|png|webp> (or SPLATCRAFT_PAINTINGS_DIR).",
             );
             ui.horizontal(|ui| {
-                ui.label("root");
-                ui.text_edit_singleline(&mut state.paintings_root);
+                let label = ui.label("root");
+                ui.text_edit_singleline(&mut state.paintings_root)
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
-                ui.label("artist filter");
-                ui.text_edit_singleline(&mut state.paintings_artist);
+                let label = ui.label("artist filter");
+                ui.text_edit_singleline(&mut state.paintings_artist)
+                    .labelled_by(label.id);
                 if ui.small_button("List").clicked() {
                     let mut a = state.paintings_base("list");
                     if !state.paintings_artist.trim().is_empty() {
@@ -186,22 +188,26 @@ pub fn show(ui: &mut egui::Ui, state: &mut MediaPanelState) -> MediaUiEvent {
                     });
             }
             ui.horizontal(|ui| {
-                ui.label("painting");
-                ui.text_edit_singleline(&mut state.painting_rel);
+                let label = ui.label("painting");
+                ui.text_edit_singleline(&mut state.painting_rel)
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
-                ui.label("extra prompt");
-                ui.text_edit_singleline(&mut state.painting_prompt);
+                let label = ui.label("extra prompt");
+                ui.text_edit_singleline(&mut state.painting_prompt)
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
-                ui.label("model");
+                let label = ui.label("model");
                 egui::ComboBox::from_id_salt("painting_model")
                     .selected_text(state.painting_model.clone())
                     .show_ui(ui, |ui| {
                         for m in ["marble-1.1", "marble-1.1-plus"] {
                             ui.selectable_value(&mut state.painting_model, m.to_string(), m);
                         }
-                    });
+                    })
+                    .response
+                    .labelled_by(label.id);
             });
             ui.checkbox(
                 &mut state.painting_confirm_spend,
@@ -224,8 +230,9 @@ pub fn show(ui: &mut egui::Ui, state: &mut MediaPanelState) -> MediaUiEvent {
         MediaTab::Plex => {
             ui.small("Token: `splatcraft-cli secret set plex` or PLEX_TOKEN env var.");
             ui.horizontal(|ui| {
-                ui.label("url");
-                ui.text_edit_singleline(&mut state.plex_url);
+                let label = ui.label("url");
+                ui.text_edit_singleline(&mut state.plex_url)
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
                 if ui.small_button("Status").clicked() {
@@ -276,14 +283,17 @@ pub fn show(ui: &mut egui::Ui, state: &mut MediaPanelState) -> MediaUiEvent {
                     });
             }
             ui.horizontal(|ui| {
-                ui.label("rating_key");
-                ui.text_edit_singleline(&mut state.plex_rating_key);
+                let label = ui.label("rating_key");
+                ui.text_edit_singleline(&mut state.plex_rating_key)
+                    .labelled_by(label.id);
             });
             ui.horizontal(|ui| {
-                ui.label("start (s)");
-                ui.add(egui::TextEdit::singleline(&mut state.plex_start_secs).desired_width(50.0));
-                ui.label("length (1-60s)");
-                ui.add(egui::TextEdit::singleline(&mut state.plex_seconds).desired_width(50.0));
+                let label = ui.label("start (s)");
+                ui.add(egui::TextEdit::singleline(&mut state.plex_start_secs).desired_width(50.0))
+                    .labelled_by(label.id);
+                let label = ui.label("length (1-60s)");
+                ui.add(egui::TextEdit::singleline(&mut state.plex_seconds).desired_width(50.0))
+                    .labelled_by(label.id);
             });
             ui.checkbox(
                 &mut state.plex_confirm_spend,

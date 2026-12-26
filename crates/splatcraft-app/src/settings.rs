@@ -884,8 +884,8 @@ fn data_tab(ui: &mut egui::Ui, stored: Option<&Result<Value, String>>) {
     for (var, meaning, default) in [
         (
             "SPLATCRAFT_DATA",
-            "data folder (worlds, jobs, ledger)",
-            "./data",
+            "data folder (worlds, jobs, ledger, settings)",
+            "your application data folder",
         ),
         (
             "SPLATCRAFT_ROOT",
