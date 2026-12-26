@@ -29,10 +29,7 @@ impl From<TrainError> for Error {
 }
 
 pub fn tools_dir() -> Option<PathBuf> {
-    if let (Some(dir), _) = crate::settings::effective_tools_dir() {
-        return resolve(&dir.to_string_lossy()).ok().or(Some(dir));
-    }
-    resolve("tools").ok()
+    crate::settings::effective_tools_dir().0
 }
 
 pub fn find_tools() -> Tools {

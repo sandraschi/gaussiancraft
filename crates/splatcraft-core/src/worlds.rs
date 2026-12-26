@@ -37,13 +37,7 @@ impl From<WorldsError> for Error {
     }
 }
 
-pub(crate) fn data_dir() -> Result<PathBuf> {
-    let raw = std::env::var("SPLATCRAFT_DATA")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "data".to_string());
-    resolve(&raw)
-}
+pub(crate) use crate::datadir::data_dir;
 
 fn cap() -> u64 {
     crate::settings::effective_marble_cap().0
@@ -420,7 +414,7 @@ fn status<T: Transport>(args: &Value, make: impl FnOnce() -> Result<T>) -> Resul
 fn fetch<T: Transport>(args: &Value, make: impl FnOnce() -> Result<T>) -> Result<Value> {
     let dest = match opt_str(args, "dest")? {
         Some(d) if !d.trim().is_empty() => crate::paths::resolve_out(d)?,
-        _ => data_dir()?.join("worlds"),
+        _ => crate::datadir::worlds_dir()?,
     };
     let which: Vec<Which> = match args.get("assets").and_then(Value::as_array) {
         Some(a) => a
@@ -522,7 +516,7 @@ fn gallery_fetch(args: &Value) -> Result<Value> {
         .unwrap_or("gallery_world");
     let dest = match opt_str(args, "dest")? {
         Some(d) if !d.trim().is_empty() => crate::paths::resolve_out(d)?,
-        _ => data_dir()?.join("worlds").join("gallery"),
+        _ => crate::datadir::worlds_dir()?.join("gallery"),
     };
     let r = splat_worlds::gallery::download_public_spz(url, &dest, name, flag(args, "overwrite"))?;
     Ok(json!({

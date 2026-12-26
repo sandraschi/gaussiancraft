@@ -9,6 +9,7 @@
 #![deny(unsafe_code)]
 
 pub mod board;
+pub mod datadir;
 pub mod diagnostics;
 pub mod edit;
 pub mod engines;

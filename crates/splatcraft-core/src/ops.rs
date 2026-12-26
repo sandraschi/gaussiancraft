@@ -100,6 +100,7 @@ pub(crate) fn write_warnings(s: &Splats, fmt: Format) -> Vec<String> {
 }
 
 pub fn status() -> Value {
+    let data = crate::datadir::data_dir();
     json!({
         "success": true,
         "name": "splatcraft",
@@ -107,6 +108,11 @@ pub fn status() -> Value {
         "ops": crate::OPS,
         "formats": {"read": ["ply", "spz (v2, v3, v4)", "splat"], "write": ["ply", "spz (v3, v4)", "splat"]},
         "root": std::env::var("SPLATCRAFT_ROOT").ok(),
+        "data_dir": match &data {
+            Ok(d) => json!(d.to_string_lossy()),
+            Err(e) => json!({"error": e.to_string()}),
+        },
+        "older_data_not_in_use": data.as_deref().map(crate::datadir::unused_older).unwrap_or_default(),
         "automation_roots": crate::paths::automation_roots()
             .map(|(read, write)| json!({"read": read, "write": write})),
     })

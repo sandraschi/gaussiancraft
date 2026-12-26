@@ -205,6 +205,13 @@ pub fn library(args: &Value) -> Result<Value> {
     roots.push(json!({"source": "marble", "path": worlds_dir.to_string_lossy(), "exists": worlds_dir.is_dir()}));
     walk_dir(&worlds_dir, Some("marble"), 0, &mut seen, &mut entries);
 
+    // An agent's downloads go to its write folder instead.
+    let agent_worlds = crate::datadir::worlds_dir()?;
+    if agent_worlds != worlds_dir {
+        roots.push(json!({"source": "marble", "path": agent_worlds.to_string_lossy(), "exists": agent_worlds.is_dir()}));
+        walk_dir(&agent_worlds, Some("marble"), 0, &mut seen, &mut entries);
+    }
+
     // 2. DIY trained job outputs recorded under <data>/jobs/*/job.json.
     collect_job_outputs(&data, &mut seen, &mut entries);
 
