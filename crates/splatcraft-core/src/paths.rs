@@ -16,7 +16,8 @@
 //! only. Files the app keeps for itself under its data folder are not user
 //! paths and are not checked here (see [`crate::datadir`]).
 use std::path::{Component, Path, PathBuf};
-use std::sync::RwLock;
+#[cfg(not(test))]
+use std::sync::{PoisonError, RwLock};
 
 use serde_json::Value;
 
@@ -78,10 +79,34 @@ struct Roots {
     write: PathBuf,
 }
 
+#[cfg(not(test))]
 static ROOTS: RwLock<Option<Roots>> = RwLock::new(None);
 
+/// A damaged lock still answers: it must never look like "no limit".
+#[cfg(not(test))]
 fn roots() -> Option<Roots> {
-    ROOTS.read().ok().and_then(|g| g.clone())
+    ROOTS.read().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+#[cfg(not(test))]
+fn keep_roots(r: Option<Roots>) {
+    *ROOTS.write().unwrap_or_else(PoisonError::into_inner) = r;
+}
+
+// Tests run side by side in one process, so each one has its own limit.
+#[cfg(test)]
+thread_local! {
+    static ROOTS: std::cell::RefCell<Option<Roots>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn roots() -> Option<Roots> {
+    ROOTS.with_borrow(Clone::clone)
+}
+
+#[cfg(test)]
+fn keep_roots(r: Option<Roots>) {
+    ROOTS.set(r);
 }
 
 fn real_dir(p: &Path, what: &str) -> Result<PathBuf> {
@@ -208,16 +233,14 @@ impl Roots {
         Ok(PathBuf::from(shown(&real)))
     }
 }
+
 /// Confine user paths to the automation roots for the rest of the process.
 pub fn set_automation_roots(read: &Path, write: &Path) -> Result<()> {
     let r = Roots {
         read: real_dir(read, "--automation-read-root")?,
         write: real_dir(write, "--automation-write-root")?,
     };
-    let mut g = ROOTS
-        .write()
-        .map_err(|_| Error::Io("automation roots lock poisoned".into()))?;
-    *g = Some(r);
+    keep_roots(Some(r));
     Ok(())
 }
 
@@ -228,9 +251,7 @@ pub fn automation_roots() -> Option<(String, String)> {
 
 #[cfg(test)]
 pub(crate) fn clear_automation_roots() {
-    if let Ok(mut g) = ROOTS.write() {
-        *g = None;
-    }
+    keep_roots(None);
 }
 
 /// Check a path the op is about to write (also one derived from an input,
