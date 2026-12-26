@@ -16,6 +16,12 @@ mod help;
 mod panels;
 mod settings;
 
+/// The app icon, drawn by `crates/splat-view/examples/make_icon.rs`.
+fn icon() -> eframe::egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))
+        .unwrap_or_default()
+}
+
 fn open_arg(args: &[String]) -> Option<String> {
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -82,9 +88,12 @@ fn main() {
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        eprintln!("usage: splatcraft [--smoke] [--open PATH] [--chat] [--screenshot PNG [--skin dark|light] [--view YAW,PITCH]]");
+        eprintln!("usage: splatcraft [--smoke] [--open PATH | --sample] [--welcome] [--chat] [--screenshot PNG [--skin dark|light] [--view YAW,PITCH]]");
         eprintln!("  --smoke           headless checks, exit 0 on success");
-        eprintln!("  --open PATH       load a .ply or .spz into the viewport");
+        eprintln!("  --open PATH       open a .ply, .spz or .splat file");
+        eprintln!("  --sample          open the sample scene");
+        eprintln!("  --welcome         show the welcome screen, even when it is switched off");
+        eprintln!("  --version         print the version");
         eprintln!("  --chat            start with the chat dock open");
         eprintln!(
             "  --screenshot PNG  open the window, save it as PNG once the scene is drawn, exit"
@@ -93,8 +102,7 @@ fn main() {
         eprintln!("  --view YAW,PITCH  camera in degrees for this run");
         return;
     }
-    let open = open_arg(&args);
-    let chat = args.iter().any(|a| a == "--chat");
+    let has = |name: &str| args.iter().any(|a| a == name);
     let shot = match shot_arg(&args) {
         Ok(s) => s,
         Err(e) => {
@@ -118,10 +126,20 @@ fn main() {
         }
         return;
     }
-    let open_path = open.clone();
+    let start = app::Start {
+        open: open_arg(&args),
+        sample: has("--sample"),
+        shot,
+        chat: has("--chat"),
+        welcome: has("--welcome"),
+    };
     let mut options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
-        viewport: eframe::egui::ViewportBuilder::default().with_inner_size([1400.0, 900.0]),
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("SplatCraft")
+            .with_icon(icon())
+            .with_inner_size([1400.0, 900.0])
+            .with_min_inner_size([820.0, 560.0]),
         ..Default::default()
     };
     // The splat viewer needs the adapter's real limits (large storage buffers),
@@ -138,12 +156,7 @@ fn main() {
         options,
         Box::new(
             move |cc| -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
-                Ok(Box::new(app::SplatApp::new(
-                    cc,
-                    open_path.clone(),
-                    shot.clone(),
-                    chat,
-                )))
+                Ok(Box::new(app::SplatApp::new(cc, start)))
             },
         ),
     );

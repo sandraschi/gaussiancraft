@@ -1,8 +1,9 @@
 //! splatcraft L3: Craft workstation (Pattern 2, viewport-centric).
 //!
-//! Tier 4 brings the full 8-menu bar, 5-dialog Help suite, toolbox plus
-//! inspector docks, and one panel per `dispatch` op. Every button calls
-//! `splatcraft_core::dispatch` in-process. No ports, no network from the UI.
+//! The window state and what the buttons do. The parts of the window live in
+//! `app/`: menu bar, toolbox, inspector, dialogs, files, welcome screen, and
+//! `work`, which runs long calls on a thread. Everything goes through
+//! `splatcraft_core::dispatch` in-process.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
@@ -10,12 +11,42 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
+mod dialogs;
+mod files;
+mod inspector;
+mod menu;
+mod toolbox;
+mod welcome;
+mod work;
+
 use craft_biz_ui::chat::ChatPanel;
 use craft_biz_ui::skins::{self, SkinId, SkinState};
 use eframe::{egui, egui_wgpu, wgpu};
 use serde_json::{json, Value};
 use splat_view::{LiveScene, View};
 use splatcraft_core::{dispatch, error_json};
+
+use crate::help::HelpBrowser;
+use crate::panels::board::{BoardAction, BoardState};
+use crate::panels::library::LibraryState;
+use crate::panels::media::MediaPanelState;
+use crate::panels::onboarding::{Diagnostics, Wizard, WizardAction};
+use crate::panels::worlds::WorldsPanelState;
+use crate::settings::{SettingsState, Tab as SettingsTab};
+use files::Pick;
+
+/// The sample scene in the data folder, and where it looks best from.
+const SAMPLE_FILE: &str = "lighthouse.spz";
+const SAMPLE_VIEW: View = View {
+    yaw_deg: 25.0,
+    pitch_deg: -18.0,
+    fov_deg: 60.0,
+    distance_scale: 0.85,
+};
+
+fn is_sample(path: &str) -> bool {
+    std::path::Path::new(path).file_name() == Some(std::ffi::OsStr::new(SAMPLE_FILE))
+}
 
 /// Modal dialogs of the Help suite plus Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,23 +60,41 @@ enum ActiveDialog {
     NewSplat,
 }
 
-/// Undo entry: restores the path fields and the last result text.
+/// The foldable parts of the toolbox.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Edit,
+    Merge,
+    Picture,
+    Convert,
+    Collider,
+    Photo,
+    Synth,
+}
+
+impl Section {
+    fn title(self) -> &'static str {
+        match self {
+            Section::Edit => "Edit (crop, prune, move)",
+            Section::Merge => "Merge files",
+            Section::Picture => "Picture (PNG)",
+            Section::Convert => "Convert",
+            Section::Collider => "Collider and recolor",
+            Section::Photo => "Photo to 3D",
+            Section::Synth => "Random test splats",
+        }
+    }
+}
+
+/// Undo entry: the file fields, the edit steps and the last result text.
 #[derive(Clone, Debug)]
 struct UndoEntry {
     label: String,
     path: String,
     output: String,
     result: String,
+    steps: Vec<Value>,
 }
-
-use crate::help::HelpBrowser;
-use crate::panels::board::{BoardAction, BoardState};
-use crate::panels::library::{self, LibraryState};
-use crate::panels::media::{self, MediaPanelState, MediaUiEvent};
-use crate::panels::new_splat::{self, NewSplatChoice};
-use crate::panels::onboarding::{self as onboard, Diagnostics, Wizard, WizardAction};
-use crate::panels::worlds::{self, WorldsPanelState, WorldsUiEvent};
-use crate::settings::{SettingsEvent, SettingsState, Tab as SettingsTab};
 
 pub struct SplatApp {
     // Core file fields.
@@ -54,6 +103,8 @@ pub struct SplatApp {
     overwrite: bool,
     result: String,
     result_title: String,
+    /// A splat the last call wrote, offered with an "Open result" button.
+    result_file: Option<String>,
     status_text: String,
     recent: Vec<String>,
     /// Shared craft skin (craft-biz-ui), saved in %LOCALAPPDATA%\splatcraft\skin.json.
@@ -63,6 +114,7 @@ pub struct SplatApp {
     chat: ChatPanel,
     board: BoardState,
     help: HelpBrowser,
+    welcome: welcome::Welcome,
     wizard: Wizard,
     diagnostics: Diagnostics,
     gpu_info: Option<String>,
@@ -77,10 +129,18 @@ pub struct SplatApp {
     show_worlds: bool,
     show_library: bool,
     show_media: bool,
+    open_section: Option<Section>,
+    // Work on threads.
+    job: Option<work::Job>,
+    loading: Option<work::Loading>,
+    /// A conversion that needs a download and waits for a yes.
+    ask_download: Option<Value>,
     // Viewport.
     view: View,
     loaded: Option<usize>,
-    /// Set when `--open` supplied a path. Cleared after the first upload attempt.
+    /// The file the viewport shows; `path` may already name the next one.
+    scene_path: String,
+    /// `path` is to be loaded on the next frame.
     pending_open: bool,
     /// `--screenshot` run in progress.
     shot: Option<Shot>,
@@ -98,23 +158,21 @@ pub struct SplatApp {
     tr_deg: String,
     reduce_degree: u8,
     edit_steps: Vec<Value>,
-    // Merge.
     merge_inputs: String,
-    merge_output: String,
     // Render.
     render_output: String,
-    render_width: String,
-    render_height: String,
-    render_yaw: String,
-    render_pitch: String,
+    render_width: u32,
+    render_height: u32,
+    render_transparent: bool,
     // Synth.
     synth_path: String,
-    synth_count: String,
-    synth_degree: String,
-    synth_seed: String,
+    synth_count: u64,
+    synth_degree: u8,
+    synth_seed: u64,
     recolor_recipe: String,
-    trellis_image: String,
-    trellis_resolution: String,
+    // Photo to 3D.
+    photo: String,
+    trellis_resolution: u32,
     // Unified Library & Worlds panels.
     library: LibraryState,
     worlds: WorldsPanelState,
@@ -143,10 +201,8 @@ impl Default for SplatApp {
             overwrite: false,
             result: String::new(),
             result_title: String::new(),
-            status_text: format!(
-                "splatcraft v{} ready - pick a panel or press Ctrl+K",
-                splatcraft_core::VERSION
-            ),
+            result_file: None,
+            status_text: "Ready. Open a splat, or press Ctrl+K for all commands".to_string(),
             recent: Vec::new(),
             skin: SkinState {
                 app: "splatcraft".to_string(),
@@ -156,6 +212,7 @@ impl Default for SplatApp {
             chat: ChatPanel::new(),
             board: BoardState::default(),
             help: HelpBrowser::default(),
+            welcome: welcome::Welcome::default(),
             wizard: Wizard::default(),
             diagnostics: Diagnostics::default(),
             gpu_info: None,
@@ -169,8 +226,13 @@ impl Default for SplatApp {
             show_worlds: true,
             show_library: true,
             show_media: false,
+            open_section: None,
+            job: None,
+            loading: None,
+            ask_download: None,
             view: View::default(),
             loaded: None,
+            scene_path: String::new(),
             pending_open: false,
             shot: None,
             viewport_note: String::new(),
@@ -187,23 +249,21 @@ impl Default for SplatApp {
             reduce_degree: 0,
             edit_steps: Vec::new(),
             merge_inputs: String::new(),
-            merge_output: String::new(),
             render_output: String::new(),
-            render_width: "960".to_string(),
-            render_height: "540".to_string(),
-            render_yaw: "0".to_string(),
-            render_pitch: "0".to_string(),
+            render_width: 1280,
+            render_height: 720,
+            render_transparent: false,
             synth_path: String::new(),
-            synth_count: "1000".to_string(),
-            synth_degree: "0".to_string(),
-            synth_seed: "1".to_string(),
+            synth_count: 1000,
+            synth_degree: 0,
+            synth_seed: 1,
             recolor_recipe: "pastoral".to_string(),
-            trellis_image: String::new(),
-            trellis_resolution: "512".to_string(),
+            photo: String::new(),
+            trellis_resolution: 512,
             library: LibraryState::new(),
             worlds: WorldsPanelState::default(),
             media: MediaPanelState::default(),
-            credit_chip_label: "Marble: check credits".to_string(),
+            credit_chip_label: "World Labs: check credits".to_string(),
             credit_chip_rx: None,
             train_action: "plan".to_string(),
             train_sfm: "colmap".to_string(),
@@ -267,19 +327,25 @@ fn save_shot(path: &std::path::Path, image: &egui::ColorImage) -> Result<String,
     Ok(format!("screenshot: {} ({w}x{h})", path.display()))
 }
 
+/// What the command line asked the window to start with.
+#[derive(Clone, Default)]
+pub struct Start {
+    pub open: Option<String>,
+    pub sample: bool,
+    pub shot: Option<Shot>,
+    pub chat: bool,
+    /// Show the welcome screen even when it is switched off.
+    pub welcome: bool,
+}
+
 impl SplatApp {
-    pub fn new(
-        cc: &eframe::CreationContext<'_>,
-        open: Option<String>,
-        shot: Option<Shot>,
-        chat: bool,
-    ) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
         apply_text_scale(&cc.egui_ctx);
         let mut app = Self {
             skin: SkinState::load("splatcraft"),
             ..Self::default()
         };
-        if let Some(light) = shot.as_ref().and_then(|s| s.light) {
+        if let Some(light) = start.shot.as_ref().and_then(|s| s.light) {
             // An empty app name never saves, so this choice is for this run only.
             let mut s = SkinState {
                 app: String::new(),
@@ -294,27 +360,40 @@ impl SplatApp {
             app.skin = s;
         }
         app.skin.apply_to_ctx(&cc.egui_ctx);
-        if shot.is_none() && onboard::wizard_due() {
-            app.wizard.start();
+        let busy = start.shot.is_some() || start.open.is_some() || start.sample;
+        if start.welcome || (!busy && welcome::wanted()) {
+            app.welcome.start();
         }
-        app.shot = shot;
-        app.chat.open = chat;
-        if let Some(path) = open.filter(|p| !p.is_empty()) {
-            app.path = path;
-            app.pending_open = true;
-            app.status_text = format!("Opening {}", app.path);
+        app.shot = start.shot;
+        app.chat.open = start.chat;
+        if let Some(path) = start.open {
+            app.open_path(path);
+        } else if start.sample {
+            app.open_sample();
         }
         app
     }
 
-    fn push_undo(&mut self, label: &str) {
-        let e = UndoEntry {
+    fn snapshot(&self, label: &str) -> UndoEntry {
+        UndoEntry {
             label: label.to_string(),
             path: self.path.clone(),
             output: self.output.clone(),
             result: self.result.clone(),
-        };
-        self.undo_stack.push(e);
+            steps: self.edit_steps.clone(),
+        }
+    }
+
+    fn restore(&mut self, e: UndoEntry) {
+        self.path = e.path;
+        self.output = e.output;
+        self.result = e.result;
+        self.result_file = None;
+        self.edit_steps = e.steps;
+    }
+
+    fn push_undo(&mut self, label: &str) {
+        self.undo_stack.push(self.snapshot(label));
         if self.undo_stack.len() > 30 {
             self.undo_stack.remove(0);
         }
@@ -326,18 +405,9 @@ impl SplatApp {
             self.status_text = "Nothing to undo".to_string();
             return;
         };
-        let cur = UndoEntry {
-            label: "redo-point".to_string(),
-            path: self.path.clone(),
-            output: self.output.clone(),
-            result: self.result.clone(),
-        };
-        self.redo_stack.push(cur);
-        self.path = e.path;
-        self.output = e.output;
-        self.result = e.result;
-        self.result_title = format!("undone: {}", e.label);
+        self.redo_stack.push(self.snapshot(&e.label));
         self.status_text = format!("Undo: {}", e.label);
+        self.restore(e);
     }
 
     fn redo(&mut self) {
@@ -345,232 +415,173 @@ impl SplatApp {
             self.status_text = "Nothing to redo".to_string();
             return;
         };
-        let cur = UndoEntry {
-            label: "undo-point".to_string(),
-            path: self.path.clone(),
-            output: self.output.clone(),
-            result: self.result.clone(),
-        };
-        self.undo_stack.push(cur);
-        self.path = e.path;
-        self.output = e.output;
-        self.result = e.result;
-        self.result_title = "redo applied".to_string();
-        self.status_text = "Redo applied".to_string();
+        self.undo_stack.push(self.snapshot(&e.label));
+        self.status_text = format!("Redo: {}", e.label);
+        self.restore(e);
     }
 
     fn set_result(&mut self, title: &str, v: Value) {
         self.result_title = title.to_string();
         self.result = serde_json::to_string_pretty(&v).unwrap_or_default();
         self.status_text = title.to_string();
-        if !self.path.is_empty() && !self.recent.contains(&self.path) {
-            self.recent.push(self.path.clone());
-            if self.recent.len() > 10 {
-                self.recent.remove(0);
-            }
-        }
     }
 
     fn set_error(&mut self, title: &str, e: splatcraft_core::Error) {
         self.result_title = title.to_string();
         self.result = serde_json::to_string_pretty(&error_json(&e)).unwrap_or_default();
+        self.result_file = None;
         self.status_text = format!("{title}: {e}");
     }
 
-    /// Load `self.path` and upload it to the GPU for the viewport.
-    fn load_scene(&mut self, frame: &eframe::Frame) {
-        let splats = match splatcraft_core::load_splats(&self.path) {
-            Ok(s) => s,
-            Err(e) => {
-                self.viewport_note = format!("load failed: {e}");
-                self.set_error("load", e);
-                return;
-            }
-        };
-        let Some(rs) = frame.wgpu_render_state() else {
-            self.viewport_note = "the wgpu renderer is not active".to_string();
-            self.status_text = self.viewport_note.clone();
-            return;
-        };
-        match LiveScene::new(&rs.device, &rs.queue, rs.target_format, &splats, 1.0) {
-            Ok(scene) => {
-                self.loaded = Some(scene.count());
-                rs.renderer.write().callback_resources.insert(scene);
-                self.view = View::default();
-                self.viewport_note.clear();
-                self.status_text = format!("Loaded {} splats from {}", splats.len(), self.path);
-                if !self.recent.contains(&self.path) {
-                    self.recent.push(self.path.clone());
-                }
-            }
-            Err(e) => {
-                self.viewport_note = format!("upload failed: {e}");
-                self.status_text = self.viewport_note.clone();
-            }
+    /// The splat to work on; says what to do when there is none.
+    fn input(&mut self) -> Option<String> {
+        if self.path.trim().is_empty() {
+            self.status_text = "Open a splat first (File > Open)".to_string();
+            return None;
         }
+        Some(self.path.clone())
     }
 
     fn do_inspect(&mut self) {
-        self.push_undo("inspect");
-        match dispatch("inspect", &json!({"path": self.path})) {
-            Ok(v) => {
-                self.last_inspect = Some(v.clone());
-                self.set_result("inspect", v);
-            }
-            Err(e) => self.set_error("inspect", e),
-        }
-    }
-
-    fn do_convert(&mut self) {
-        self.push_undo("convert");
-        match dispatch(
-            "convert",
-            &json!({"input": self.path, "output": self.output, "overwrite": self.overwrite}),
-        ) {
-            Ok(v) => self.set_result("convert", v),
-            Err(e) => self.set_error("convert", e),
+        if let Some(path) = self.input() {
+            self.run_op("inspect", json!({"path": path}));
         }
     }
 
     fn do_synth(&mut self) {
-        self.push_undo("synth");
-        let count: u64 = self.synth_count.parse().unwrap_or(1000);
-        let degree: u64 = self.synth_degree.parse().unwrap_or(0);
-        let seed: u64 = self.synth_seed.parse().unwrap_or(1);
-        let target = if self.synth_path.is_empty() {
-            self.path.clone()
-        } else {
-            self.synth_path.clone()
-        };
-        match dispatch(
-            "synth",
-            &json!({"path": target, "count": count, "sh_degree": degree, "seed": seed, "overwrite": self.overwrite}),
-        ) {
-            Ok(v) => {
-                self.path = target.clone();
-                self.set_result("synth", v);
-            }
-            Err(e) => self.set_error("synth", e),
+        if self.synth_path.trim().is_empty() {
+            self.show_toolbox = true;
+            self.open_section = Some(Section::Synth);
+            self.status_text = "Choose a file for the random splats in the toolbox".to_string();
+            return;
         }
-    }
-
-    fn edit_add(&mut self, step: Value) {
-        self.edit_steps.push(step);
-        self.status_text = format!("edit steps: {}", self.edit_steps.len());
+        self.push_undo("random splats");
+        self.run_op(
+            "synth",
+            json!({"path": self.synth_path, "count": self.synth_count,
+                   "sh_degree": self.synth_degree, "seed": self.synth_seed,
+                   "overwrite": self.overwrite}),
+        );
     }
 
     fn do_edit_run(&mut self) {
-        self.push_undo("edit");
-        let steps = Value::Array(self.edit_steps.clone());
-        match dispatch(
-            "edit",
-            &json!({"input": self.path, "output": self.output, "steps": steps, "overwrite": self.overwrite}),
-        ) {
-            Ok(v) => self.set_result("edit", v),
-            Err(e) => self.set_error("edit", e),
+        let Some(input) = self.input() else {
+            return;
+        };
+        if self.edit_steps.is_empty() {
+            self.show_toolbox = true;
+            self.open_section = Some(Section::Edit);
+            self.status_text = "Add an edit step first, for example a crop box".to_string();
+            return;
+        }
+        if let Some((output, overwrite)) = self.output_or_ask(Pick::SaveSplat) {
+            self.push_undo("edit");
+            self.run_op(
+                "edit",
+                json!({"input": input, "output": output, "steps": self.edit_steps, "overwrite": overwrite}),
+            );
         }
     }
 
     fn do_merge(&mut self) {
-        self.push_undo("merge");
-        let inputs: Vec<Value> = self
+        let inputs: Vec<String> = self
             .merge_inputs
             .lines()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(|s| Value::String(s.to_string()))
+            .map(str::to_string)
             .collect();
-        match dispatch(
-            "merge",
-            &json!({"inputs": inputs, "output": self.merge_output, "overwrite": self.overwrite}),
-        ) {
-            Ok(v) => self.set_result("merge", v),
-            Err(e) => self.set_error("merge", e),
+        if inputs.len() < 2 {
+            self.show_toolbox = true;
+            self.open_section = Some(Section::Merge);
+            self.status_text = "The merge list needs at least two files".to_string();
+            return;
+        }
+        if let Some((output, overwrite)) = self.output_or_ask(Pick::SaveSplat) {
+            self.push_undo("merge");
+            self.run_op(
+                "merge",
+                json!({"inputs": inputs, "output": output, "overwrite": overwrite}),
+            );
         }
     }
 
+    /// A PNG from where the viewport looks now.
     fn do_render(&mut self) {
-        self.push_undo("render");
-        let out = if self.render_output.is_empty() {
-            self.output.clone()
-        } else {
-            self.render_output.clone()
+        let Some(input) = self.input() else {
+            return;
         };
-        let w: u64 = self.render_width.parse().unwrap_or(960);
-        let h: u64 = self.render_height.parse().unwrap_or(540);
-        let yaw: f64 = self.render_yaw.parse().unwrap_or(0.0);
-        let pitch: f64 = self.render_pitch.parse().unwrap_or(0.0);
-        match dispatch(
-            "render",
-            &json!({"input": self.path, "output": out, "width": w, "height": h,
-                    "yaw_deg": yaw, "pitch_deg": pitch, "overwrite": self.overwrite}),
-        ) {
-            Ok(v) => self.set_result("render", v),
-            Err(e) => self.set_error("render", e),
+        if let Some((output, overwrite)) = self.output_or_ask(Pick::SavePng) {
+            self.push_undo("picture");
+            self.run_op(
+                "render",
+                json!({"input": input, "output": output,
+                       "width": self.render_width, "height": self.render_height,
+                       "yaw_deg": self.view.yaw_deg, "pitch_deg": self.view.pitch_deg,
+                       "fov_deg": self.view.fov_deg, "distance_scale": self.view.distance_scale,
+                       "transparent": self.render_transparent, "overwrite": overwrite}),
+            );
         }
     }
 
+    /// The collider is written beside the splat it belongs to.
     fn do_mesh(&mut self) {
-        self.push_undo("mesh");
-        match dispatch(
+        let Some(input) = self.input() else {
+            return;
+        };
+        let output = std::path::Path::new(&input).with_extension("collider.glb");
+        self.push_undo("collider");
+        self.run_op(
             "mesh",
-            &json!({"input": self.path, "output": self.output, "overwrite": self.overwrite}),
-        ) {
-            Ok(v) => self.set_result("mesh", v),
-            Err(e) => self.set_error("mesh", e),
-        }
+            json!({"input": input, "output": output.to_string_lossy(), "overwrite": self.overwrite}),
+        );
     }
 
-    fn do_trellis(&mut self, action: &str) {
-        self.push_undo("trellis");
-        let resolution: u64 = self.trellis_resolution.parse().unwrap_or(0);
-        match dispatch(
-            "trellis",
-            &json!({
-                "action": action,
-                "image": self.trellis_image,
-                "resolution": resolution,
-                "overwrite": self.overwrite,
-            }),
-        ) {
-            Ok(v) => self.set_result("trellis", v),
-            Err(e) => self.set_error("trellis", e),
+    /// One photo to 3D: `op` is `sharp` (a splat) or `trellis` (a GLB model).
+    fn do_photo(&mut self, op: &'static str, action: &str) {
+        if self.photo.trim().is_empty() {
+            self.status_text = "Choose a photo first".to_string();
+            return;
         }
+        let mut args = json!({"action": action, "image": self.photo, "overwrite": self.overwrite});
+        if op == "trellis" {
+            args["resolution"] = json!(self.trellis_resolution);
+        }
+        self.push_undo("photo to 3D");
+        self.run_op(op, args);
     }
 
     fn do_recolor(&mut self) {
-        self.push_undo("recolor");
-        match dispatch(
-            "recolor",
-            &json!({"input": self.path, "output": self.output, "recipe": self.recolor_recipe, "overwrite": self.overwrite}),
-        ) {
-            Ok(v) => self.set_result("recolor", v),
-            Err(e) => self.set_error("recolor", e),
+        let Some(input) = self.input() else {
+            return;
+        };
+        if let Some((output, overwrite)) = self.output_or_ask(Pick::SaveSplat) {
+            self.push_undo("recolor");
+            self.run_op(
+                "recolor",
+                json!({"input": input, "output": output, "recipe": self.recolor_recipe, "overwrite": overwrite}),
+            );
         }
     }
 
     fn do_engines(&mut self) {
-        match dispatch("engine_status", &json!({})) {
-            Ok(v) => self.set_result("engine_status", v),
-            Err(e) => self.set_error("engine_status", e),
-        }
+        self.run_op("engine_status", json!({}));
     }
 
     fn do_worlds(&mut self) {
-        let action = self.worlds.action.trim().to_string();
         match self.worlds.build_args() {
-            Ok(args) => self.do_worlds_args(&action, args),
-            Err(e) => {
-                self.result_title = "worlds (error)".to_string();
-                self.result =
-                    json!({"success": false, "error": e, "error_type": "invalid"}).to_string();
-                self.status_text = format!("worlds: {e}");
-            }
+            Ok(args) => self.do_worlds_args(args),
+            Err(e) => self.set_error("worlds", splatcraft_core::Error::Invalid(e)),
         }
     }
 
+    fn do_worlds_args(&mut self, args: Value) {
+        self.push_undo("worlds");
+        self.run_op("worlds", args);
+    }
+
     fn refresh_credit_chip(&mut self) {
-        self.credit_chip_label = "Marble: checking...".to_string();
+        self.credit_chip_label = "World Labs: checking...".to_string();
         let (tx, rx) = std::sync::mpsc::channel();
         self.credit_chip_rx = Some(rx);
         std::thread::spawn(move || {
@@ -583,120 +594,60 @@ impl SplatApp {
                         .or_else(|| v["credits"]["credits"].as_f64())
                         .or_else(|| v["credits"]["balance"].as_f64())
                     {
-                        format!("Marble: {rem:.0} cr (cap {spent}/{cap})")
+                        format!("World Labs: {rem:.0} credits (spent {spent} of {cap})")
                     } else if v["key_set"] == true {
-                        format!("Marble: offline (cap {spent}/{cap})")
+                        format!("World Labs: offline (spent {spent} of {cap})")
                     } else {
-                        format!("Marble: no key (cap {spent}/{cap})")
+                        "World Labs: no key".to_string()
                     }
                 }
-                Err(_) => "Marble: check failed".to_string(),
+                Err(_) => "World Labs: check failed".to_string(),
             };
             let _ = tx.send(label);
         });
     }
 
-    fn tick_credit_chip(&mut self) {
+    fn tick_credit_chip(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.credit_chip_rx {
             if let Ok(label) = rx.try_recv() {
                 self.credit_chip_label = label;
                 self.credit_chip_rx = None;
-            }
-        }
-    }
-
-    fn do_worlds_args(&mut self, action: &str, args: Value) {
-        self.push_undo("worlds");
-        match dispatch("worlds", &args) {
-            Ok(v) => {
-                self.worlds.ingest_result(action, &v);
-                if action == "fetch" || action == "gallery_fetch" {
-                    self.library.refresh();
-                }
-                if action == "gallery_fetch" {
-                    if let Some(p) = v.pointer("/result/path").and_then(Value::as_str) {
-                        self.path = p.to_string();
-                        self.pending_open = true;
-                    }
-                }
-                if action == "generate" && v["dry_run"] == false {
-                    self.refresh_credit_chip();
-                }
-                self.set_result("worlds", v);
-            }
-            Err(e) => {
-                self.worlds.confirm_spend = false;
-                self.worlds.confirm_delete = false;
-                self.set_error("worlds", e);
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(150));
             }
         }
     }
 
     fn do_train(&mut self) {
+        let action = self.train_action.trim().to_string();
+        let output = if self.train_output.trim().is_empty() {
+            &self.output
+        } else {
+            &self.train_output
+        };
+        let fields: Vec<(&str, &String)> = match action.as_str() {
+            "plan" | "start" => vec![
+                ("video", &self.train_video),
+                ("images_dir", &self.train_images),
+                ("dataset", &self.train_dataset),
+                ("output", output),
+                ("name", &self.train_name),
+                ("sfm", &self.train_sfm),
+            ],
+            "status" | "log" | "cancel" => vec![("job_id", &self.train_job_id)],
+            _ => Vec::new(),
+        };
+        let mut args = json!({"action": action});
+        for (key, value) in fields {
+            if !value.trim().is_empty() {
+                args[key] = json!(value.trim());
+            }
+        }
+        if self.overwrite && matches!(action.as_str(), "plan" | "start") {
+            args["overwrite"] = json!(true);
+        }
         self.push_undo("train");
-        let action = self.train_action.trim();
-        let mut args = serde_json::Map::new();
-        args.insert("action".to_string(), Value::String(action.to_string()));
-        match action {
-            "plan" | "start" => {
-                if !self.train_video.trim().is_empty() {
-                    args.insert(
-                        "video".to_string(),
-                        Value::String(self.train_video.trim().to_string()),
-                    );
-                }
-                if !self.train_images.trim().is_empty() {
-                    args.insert(
-                        "images_dir".to_string(),
-                        Value::String(self.train_images.trim().to_string()),
-                    );
-                }
-                if !self.train_dataset.trim().is_empty() {
-                    args.insert(
-                        "dataset".to_string(),
-                        Value::String(self.train_dataset.trim().to_string()),
-                    );
-                }
-                if !self.train_output.trim().is_empty() {
-                    args.insert(
-                        "output".to_string(),
-                        Value::String(self.train_output.trim().to_string()),
-                    );
-                } else if !self.output.trim().is_empty() {
-                    args.insert(
-                        "output".to_string(),
-                        Value::String(self.output.trim().to_string()),
-                    );
-                }
-                if !self.train_name.trim().is_empty() {
-                    args.insert(
-                        "name".to_string(),
-                        Value::String(self.train_name.trim().to_string()),
-                    );
-                }
-                if !self.train_sfm.trim().is_empty() {
-                    args.insert(
-                        "sfm".to_string(),
-                        Value::String(self.train_sfm.trim().to_string()),
-                    );
-                }
-                if self.overwrite {
-                    args.insert("overwrite".to_string(), Value::Bool(true));
-                }
-            }
-            "status" | "log" | "cancel" if !self.train_job_id.trim().is_empty() => {
-                args.insert(
-                    "job_id".to_string(),
-                    Value::String(self.train_job_id.trim().to_string()),
-                );
-            }
-            "status" | "log" | "cancel" => {}
-            _ => {}
-        }
-        match dispatch("train", &Value::Object(args)) {
-            Ok(v) => self.set_result("train", v),
-            Err(e) => self.set_error("train", e),
-        }
+        self.run_op("train", args);
     }
 }
 
@@ -766,11 +717,6 @@ fn handle_zoom(ctx: &egui::Context) {
     }
 }
 
-/// egui MenuBar already switches the open menu on hover while one menu is
-/// open (native desktop feel). This helper documents that contract and keeps
-/// the call site honest without depending on unstable Popup internals.
-fn switch_on_hover_note() {}
-
 fn card_frame(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .fill(ui.visuals().extreme_bg_color)
@@ -795,716 +741,10 @@ fn check_string_for_tofu(s: &str) -> Result<(), String> {
 // ---------- Menu bar, panels, dialogs ----------
 
 impl SplatApp {
-    fn menu_bar(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        switch_on_hover_note();
-        egui::Panel::top("top_menubar").show(ui, |ui| {
-            egui::MenuBar::new().ui(ui, |ui| {
-                ui.menu_button("File", |ui| {
-                    if ui.button("New Splat... (DIY / World Labs)").clicked() {
-                        self.active_dialog = Some(ActiveDialog::NewSplat);
-                        ui.close();
-                    }
-                    if ui.button("New Synthetic Scene...").clicked() {
-                        self.status_text = "File: fill Synth panel, then Run synth".to_string();
-                        ui.close();
-                    }
-                    if ui.button("Open Splat PLY/SPZ (Ctrl+O)").clicked() {
-                        self.load_scene(frame);
-                        ui.close();
-                    }
-                    ui.menu_button("Open Recent", |ui| {
-                        if self.recent.is_empty() {
-                            ui.label("no recent files");
-                        }
-                        let items = self.recent.clone();
-                        for r in items {
-                            if ui.button(r.clone()).clicked() {
-                                self.path = r;
-                                self.load_scene(frame);
-                                ui.close();
-                            }
-                        }
-                        ui.separator();
-                        if ui.button("Clear Recent Files").clicked() {
-                            self.recent.clear();
-                            ui.close();
-                        }
-                    });
-                    ui.separator();
-                    if ui.button("Save Converted Copy (Ctrl+S)").clicked() {
-                        self.do_convert();
-                        ui.close();
-                    }
-                    if ui.button("Save As... (Ctrl+Shift+S)").clicked() {
-                        self.status_text = "File: set Output, then Convert".to_string();
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Export Still PNG (Ctrl+E)").clicked() {
-                        self.do_render();
-                        ui.close();
-                    }
-                    if ui.button("Export Video (not available)").clicked() {
-                        self.result_title = "export video".to_string();
-                        self.result = "video export is not implemented: render writes PNG stills; use the Train panel for footage pipelines".to_string();
-                        self.status_text = self.result_title.clone();
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Close Scene (Ctrl+W)").clicked() {
-                        self.loaded = None;
-                        self.last_inspect = None;
-                        self.viewport_note = "enter an input path and press Load".to_string();
-                        self.status_text = "Scene closed".to_string();
-                        ui.close();
-                    }
-                    if ui.button("Quit (Ctrl+Q)").clicked() {
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                });
-                ui.menu_button("Edit", |ui| {
-                    if ui.button("Undo (Ctrl+Z)").clicked() {
-                        self.undo();
-                        ui.close();
-                    }
-                    if ui.button("Redo (Ctrl+Y)").clicked() {
-                        self.redo();
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Cut Result (Ctrl+X)").clicked() {
-                        ui.ctx().copy_text(self.result.clone());
-                        self.result.clear();
-                        self.status_text = "Edit: result cut to clipboard".to_string();
-                        ui.close();
-                    }
-                    if ui.button("Copy Result (Ctrl+C)").clicked() {
-                        ui.ctx().copy_text(self.result.clone());
-                        self.status_text = "Edit: result copied".to_string();
-                        ui.close();
-                    }
-                    if ui.button("Paste Path (Ctrl+V)").clicked() {
-                        self.status_text = "Edit: use Ctrl+V inside the path field".to_string();
-                        ui.close();
-                    }
-                    if ui.button("Select All Panels").clicked() {
-                        self.show_toolbox = true;
-                        self.show_inspector = true;
-                        self.show_engines = true;
-                        self.show_train = true;
-                        self.show_worlds = true;
-                        self.show_viewport = true;
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Settings... (Ctrl+,)").clicked() {
-                        self.open_settings(SettingsTab::General);
-                        ui.close();
-                    }
-                });
-                ui.menu_button("View", |ui| {
-                    ui.checkbox(&mut self.show_viewport, "3D Splat Viewport");
-                    ui.checkbox(&mut self.show_toolbox, "Toolbox");
-                    ui.checkbox(&mut self.show_inspector, "Point Cloud Inspector");
-                    ui.checkbox(&mut self.show_engines, "Engines Panel");
-                    ui.checkbox(&mut self.show_train, "Training Jobs Panel");
-                    ui.checkbox(&mut self.show_worlds, "Marble Worlds Panel");
-                    ui.checkbox(&mut self.show_library, "Unified Library Panel");
-                    ui.checkbox(&mut self.show_media, "Media Sources (Plex & Paintings)");
-                    if ui.selectable_label(self.board.open, "Work Board").clicked() {
-                        self.board.toggle();
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Reset Camera (double-click)").clicked() {
-                        self.view = View::default();
-                        ui.close();
-                    }
-                    ui.menu_button("Skin", |ui| {
-                        for skin in SkinId::ALL {
-                            if ui
-                                .selectable_label(self.skin.skin == skin, skin.label())
-                                .clicked()
-                            {
-                                self.skin.select(skin);
-                                ui.close();
-                            }
-                        }
-                        ui.separator();
-                        if ui.button("Toggle light / dark").clicked() {
-                            self.skin.toggle_daylight();
-                            ui.close();
-                        }
-                        if ui.button("More in Settings > Appearance...").clicked() {
-                            self.open_settings(SettingsTab::Appearance);
-                            ui.close();
-                        }
-                    });
-                });
-                ui.menu_button("Insert", |ui| {
-                    if ui.button("Import Additional Splat (Merge)").clicked() {
-                        self.status_text = "Insert: add paths in Merge panel, then Run merge".to_string();
-                        ui.close();
-                    }
-                    if ui.button("Add Bounding Crop Box").clicked() {
-                        self.edit_add(json!({"op": "crop", "min": self.crop_min, "max": self.crop_max, "invert": self.crop_invert}));
-                        ui.close();
-                    }
-                    if ui.button("Load Camera Path (render yaw/pitch)").clicked() {
-                        self.status_text = "Insert: set yaw/pitch in Render panel".to_string();
-                        ui.close();
-                    }
-                    if ui.button("Add Training Footage (video/images)").clicked() {
-                        self.status_text = "Insert: fill Train panel video or images_dir".to_string();
-                        ui.close();
-                    }
-                });
-                ui.menu_button("Modify", |ui| {
-                    if ui.button("Crop Selection").clicked() {
-                        self.edit_add(json!({"op": "crop", "min": self.crop_min, "max": self.crop_max, "invert": self.crop_invert}));
-                        ui.close();
-                    }
-                    if ui.button("Prune Low-Opacity Splats").clicked() {
-                        let mut step = serde_json::Map::new();
-                        step.insert("op".to_string(), Value::String("prune".to_string()));
-                        if let Ok(v) = self.prune_min_opacity.trim().parse::<f64>() {
-                            step.insert("min_opacity".to_string(), json!(v));
-                        }
-                        if let Ok(v) = self.prune_max_scale.trim().parse::<f64>() {
-                            step.insert("max_scale".to_string(), json!(v));
-                        }
-                        self.edit_add(Value::Object(step));
-                        ui.close();
-                    }
-                    if ui.button("Transform (Translate/Rotate/Scale)").clicked() {
-                        let mut t = serde_json::Map::new();
-                        t.insert("op".to_string(), Value::String("transform".to_string()));
-                        t.insert("translate".to_string(), json!(self.tr_translate));
-                        if let Ok(v) = self.tr_scale.trim().parse::<f64>() {
-                            t.insert("scale".to_string(), json!(v));
-                        }
-                        if let Ok(d) = self.tr_deg.trim().parse::<f64>() {
-                            t.insert("rotate".to_string(), json!({"axis": self.tr_axis, "degrees": d}));
-                        }
-                        self.edit_add(Value::Object(t));
-                        ui.close();
-                    }
-                    if ui.button("Reduce SH Degree").clicked() {
-                        self.edit_add(json!({"op": "reduce_sh", "degree": self.reduce_degree}));
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Clear Edit Steps").clicked() {
-                        self.edit_steps.clear();
-                        self.status_text = "Modify: edit steps cleared".to_string();
-                        ui.close();
-                    }
-                    if ui.button("Run Edit Pipeline").clicked() {
-                        self.do_edit_run();
-                        ui.close();
-                    }
-                });
-                ui.menu_button("Commands", |ui| {
-                    if ui.button("Run Headless Render").clicked() {
-                        self.do_render();
-                        ui.close();
-                    }
-                    if ui.button("Plan Training Job (COLMAP/Brush)").clicked() {
-                        self.train_action = "plan".to_string();
-                        self.do_train();
-                        ui.close();
-                    }
-                    if ui.button("Convert PLY <-> SPZ").clicked() {
-                        self.do_convert();
-                        ui.close();
-                    }
-                    if ui.button("Build Collision Mesh (GLB)").clicked() {
-                        self.do_mesh();
-                        ui.close();
-                    }
-                    if ui.button("Plan Photo to TRELLIS.2").clicked() {
-                        self.do_trellis("plan");
-                        ui.close();
-                    }
-                    if ui.button("Recolor Grey Splats").clicked() {
-                        self.do_recolor();
-                        ui.close();
-                    }
-                    if ui.button("Check Marble Credits").clicked() {
-                        self.worlds.action = "credits".to_string();
-                        self.do_worlds();
-                        ui.close();
-                    }
-                    if ui.button("Cancel Training Job").clicked() {
-                        self.train_action = "cancel".to_string();
-                        self.do_train();
-                        ui.close();
-                    }
-                });
-                ui.menu_button("Window", |ui| {
-                    if ui.button("Reset Layout").clicked() {
-                        self.show_toolbox = true;
-                        self.show_viewport = true;
-                        self.show_inspector = true;
-                        self.show_engines = true;
-                        self.show_train = true;
-                        self.show_worlds = true;
-                        self.show_library = true;
-                        self.show_media = false;
-                        self.status_text = "Window: layout reset".to_string();
-                        ui.close();
-                    }
-                    ui.separator();
-                    ui.checkbox(&mut self.show_viewport, "3D Viewport");
-                    ui.checkbox(&mut self.show_toolbox, "Job Supervisor Drawer");
-                    ui.checkbox(&mut self.show_inspector, "Inspector Dock");
-                    ui.checkbox(&mut self.chat.open, "Chat (Ctrl+J)");
-                    ui.separator();
-                    if ui.button("LLM & Chat Settings...").clicked() {
-                        self.open_settings(SettingsTab::Llm);
-                        ui.close();
-                    }
-                });
-                ui.menu_button("Help", |ui| {
-                    if ui.button("Command Palette... (Ctrl+K)").clicked() {
-                        self.palette_query.clear();
-                        self.active_dialog = Some(ActiveDialog::CommandPalette);
-                        ui.close();
-                    }
-                    if ui.button("Help Topics... (F1)").clicked() {
-                        let topic = self.help_topic_in_front();
-                        self.help.open_at(topic);
-                        ui.close();
-                    }
-                    if ui.button("Welcome Wizard...").clicked() {
-                        self.wizard.start();
-                        ui.close();
-                    }
-                    if ui.button("Diagnostics...").clicked() {
-                        self.diagnostics.open_now();
-                        ui.close();
-                    }
-                    if ui.button("Keyboard Shortcuts...").clicked() {
-                        self.active_dialog = Some(ActiveDialog::KeyboardShortcuts);
-                        ui.close();
-                    }
-                    if ui.button("Project Files and Docs...").clicked() {
-                        self.active_dialog = Some(ActiveDialog::ProjectDocs);
-                        ui.close();
-                    }
-                    if ui.button("Licenses and Notices...").clicked() {
-                        self.active_dialog = Some(ActiveDialog::LicensesNotices);
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("About SplatCraft").clicked() {
-                        self.active_dialog = Some(ActiveDialog::About);
-                        ui.close();
-                    }
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if skins::theme_toggle_button(ui, self.skin.skin == SkinId::DaylightStudio) {
-                        self.skin.toggle_daylight();
-                    }
-                    // Secondary text colour: contrast-tested on every skin, light included.
-                    ui.label(
-                        egui::RichText::new(crate::settings::tagline(self.settings.server_port()))
-                            .color(self.skin.palette().text_secondary)
-                            .small(),
-                    );
-                });
-            });
-        });
-    }
-
-    fn quick_row(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        ui.horizontal(|ui| {
-            if ui.button("Load").clicked() {
-                self.load_scene(frame);
-            }
-            if ui.button("Inspect").clicked() {
-                self.do_inspect();
-            }
-            if ui.button("Convert").clicked() {
-                self.do_convert();
-            }
-            if ui.button("Render PNG").clicked() {
-                self.do_render();
-            }
-            if ui.button("Train Plan").clicked() {
-                self.train_action = "plan".to_string();
-                self.do_train();
-            }
-            if ui.button("Credits").clicked() {
-                self.worlds.action = "credits".to_string();
-                self.do_worlds();
-            }
-            if ui.button("Palette (Ctrl+K)").clicked() {
-                self.palette_query.clear();
-                self.active_dialog = Some(ActiveDialog::CommandPalette);
-            }
-        });
-    }
-
-    fn toolbox_panel(&mut self, ui: &mut egui::Ui) {
-        if !self.show_toolbox {
-            return;
-        }
-        egui::Panel::left("toolbox").default_size(300.0).show(ui, |ui| {
-            ui.heading("Toolbox");
-            ui.label("Input splat (PLY/SPZ):");
-            ui.text_edit_singleline(&mut self.path);
-            ui.label("Output path:");
-            ui.text_edit_singleline(&mut self.output);
-            ui.checkbox(&mut self.overwrite, "overwrite existing output");
-            ui.separator();
-            ui.collapsing("Inspect / Convert / Synth", |ui| {
-                if ui.button("Run Inspect").clicked() {
-                    self.do_inspect();
-                }
-                if ui.button("Run Convert").clicked() {
-                    self.do_convert();
-                }
-                ui.label("Synthetic scene (tests, smoke):");
-                ui.horizontal(|ui| {
-                    ui.label("path");
-                    ui.text_edit_singleline(&mut self.synth_path);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("count");
-                    ui.text_edit_singleline(&mut self.synth_count);
-                    ui.label("sh");
-                    ui.text_edit_singleline(&mut self.synth_degree);
-                    ui.label("seed");
-                    ui.text_edit_singleline(&mut self.synth_seed);
-                });
-                if ui.button("Run Synth").clicked() {
-                    self.do_synth();
-                }
-            });
-            ui.collapsing("Collider and recolor", |ui| {
-                ui.small("Output for a collider must end in .glb. Recolor writes a .ply or .spz plus a texturecraft bridge JSON.");
-                if ui.button("Build collision mesh").clicked() {
-                    self.do_mesh();
-                }
-                ui.label("Recolor recipe (near-grey splats):");
-                egui::ComboBox::from_id_salt("recolor_recipe")
-                    .selected_text(self.recolor_recipe.clone())
-                    .show_ui(ui, |ui| {
-                        for name in ["pastoral", "cyberpunk", "ova"] {
-                            ui.selectable_value(&mut self.recolor_recipe, name.to_string(), name);
-                        }
-                    });
-                if ui.button("Recolor grey splats").clicked() {
-                    self.do_recolor();
-                }
-            });
-            ui.collapsing("Single photo (TRELLIS.2)", |ui| {
-                ui.small("One object photo in. Textured GLB out. The splat viewport opens .ply and .spz.");
-                ui.label("Photo (.png .jpg .webp):");
-                ui.text_edit_singleline(&mut self.trellis_image);
-                ui.label("Resolution:");
-                egui::ComboBox::from_id_salt("trellis_resolution")
-                    .selected_text(self.trellis_resolution.clone())
-                    .show_ui(ui, |ui| {
-                        for name in ["512", "1024", "1536"] {
-                            ui.selectable_value(&mut self.trellis_resolution, name.to_string(), name);
-                        }
-                    });
-                ui.horizontal(|ui| {
-                    if ui.button("Plan").clicked() {
-                        self.do_trellis("plan");
-                    }
-                    if ui.button("Start").clicked() {
-                        self.do_trellis("start");
-                    }
-                });
-            });
-            ui.collapsing("Edit pipeline (RDF)", |ui| {
-                ui.label("Crop box:");
-                ui.horizontal(|ui| {
-                    ui.label("min");
-                    ui.add(egui::DragValue::new(&mut self.crop_min[0]).speed(0.1));
-                    ui.add(egui::DragValue::new(&mut self.crop_min[1]).speed(0.1));
-                    ui.add(egui::DragValue::new(&mut self.crop_min[2]).speed(0.1));
-                });
-                ui.horizontal(|ui| {
-                    ui.label("max");
-                    ui.add(egui::DragValue::new(&mut self.crop_max[0]).speed(0.1));
-                    ui.add(egui::DragValue::new(&mut self.crop_max[1]).speed(0.1));
-                    ui.add(egui::DragValue::new(&mut self.crop_max[2]).speed(0.1));
-                });
-                ui.checkbox(&mut self.crop_invert, "invert crop (keep outside)");
-                if ui.button("Add crop step").clicked() {
-                    self.edit_add(json!({"op": "crop", "min": self.crop_min, "max": self.crop_max, "invert": self.crop_invert}));
-                }
-                ui.horizontal(|ui| {
-                    ui.label("min_opacity");
-                    ui.text_edit_singleline(&mut self.prune_min_opacity);
-                    ui.label("max_scale");
-                    ui.text_edit_singleline(&mut self.prune_max_scale);
-                });
-                if ui.button("Add prune step").clicked() {
-                    let mut step = serde_json::Map::new();
-                    step.insert("op".to_string(), Value::String("prune".to_string()));
-                    if let Ok(v) = self.prune_min_opacity.trim().parse::<f64>() {
-                        step.insert("min_opacity".to_string(), json!(v));
-                    }
-                    if let Ok(v) = self.prune_max_scale.trim().parse::<f64>() {
-                        step.insert("max_scale".to_string(), json!(v));
-                    }
-                    self.edit_add(Value::Object(step));
-                }
-                ui.label("Transform:");
-                ui.horizontal(|ui| {
-                    ui.label("t");
-                    ui.add(egui::DragValue::new(&mut self.tr_translate[0]).speed(0.1));
-                    ui.add(egui::DragValue::new(&mut self.tr_translate[1]).speed(0.1));
-                    ui.add(egui::DragValue::new(&mut self.tr_translate[2]).speed(0.1));
-                });
-                ui.horizontal(|ui| {
-                    ui.label("scale");
-                    ui.text_edit_singleline(&mut self.tr_scale);
-                    ui.label("deg");
-                    ui.text_edit_singleline(&mut self.tr_deg);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("axis");
-                    ui.add(egui::DragValue::new(&mut self.tr_axis[0]).speed(0.1));
-                    ui.add(egui::DragValue::new(&mut self.tr_axis[1]).speed(0.1));
-                    ui.add(egui::DragValue::new(&mut self.tr_axis[2]).speed(0.1));
-                });
-                if ui.button("Add transform step").clicked() {
-                    let mut t = serde_json::Map::new();
-                    t.insert("op".to_string(), Value::String("transform".to_string()));
-                    t.insert("translate".to_string(), json!(self.tr_translate));
-                    if let Ok(v) = self.tr_scale.trim().parse::<f64>() {
-                        t.insert("scale".to_string(), json!(v));
-                    }
-                    if let Ok(d) = self.tr_deg.trim().parse::<f64>() {
-                        t.insert("rotate".to_string(), json!({"axis": self.tr_axis, "degrees": d}));
-                    }
-                    self.edit_add(Value::Object(t));
-                }
-                ui.horizontal(|ui| {
-                    ui.label("reduce_sh degree (0-3)");
-                    ui.add(egui::DragValue::new(&mut self.reduce_degree).range(0..=3));
-                    if ui.button("Add").clicked() {
-                        self.edit_add(json!({"op": "reduce_sh", "degree": self.reduce_degree}));
-                    }
-                });
-                ui.label(format!("steps: {}", self.edit_steps.len()));
-                for (i, s) in self.edit_steps.iter().enumerate() {
-                    ui.monospace(format!("{i}: {s}"));
-                }
-                ui.horizontal(|ui| {
-                    if ui.button("Run edit").clicked() {
-                        self.do_edit_run();
-                    }
-                    if ui.button("Clear").clicked() {
-                        self.edit_steps.clear();
-                    }
-                });
-                ui.small("Note: rotating SH degree > 0 is refused; run reduce_sh to 0 first.");
-            });
-            ui.collapsing("Merge (2-64 files)", |ui| {
-                ui.label("inputs, one path per line:");
-                ui.text_edit_multiline(&mut self.merge_inputs);
-                ui.label("merge output:");
-                ui.text_edit_singleline(&mut self.merge_output);
-                if ui.button("Run merge").clicked() {
-                    self.do_merge();
-                }
-            });
-            ui.collapsing("Render PNG still", |ui| {
-                ui.label("render output (.png):");
-                ui.text_edit_singleline(&mut self.render_output);
-                ui.horizontal(|ui| {
-                    ui.label("w");
-                    ui.text_edit_singleline(&mut self.render_width);
-                    ui.label("h");
-                    ui.text_edit_singleline(&mut self.render_height);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("yaw");
-                    ui.text_edit_singleline(&mut self.render_yaw);
-                    ui.label("pitch");
-                    ui.text_edit_singleline(&mut self.render_pitch);
-                });
-                if ui.button("Run render").clicked() {
-                    self.do_render();
-                }
-                ui.small("Background is opaque black; camera auto-frames the scene.");
-            });
-            let _ = ui;
-        });
-    }
-
-    fn inspector_panel(&mut self, ui: &mut egui::Ui) {
-        if !self.show_inspector {
-            return;
-        }
-        egui::Panel::right("inspector")
-            .default_size(340.0)
-            .show(ui, |ui| {
-                ui.heading("Inspector");
-                card_frame(ui, |ui| {
-                    ui.label(egui::RichText::new("Scene").strong());
-                    if let Some(n) = self.loaded {
-                        ui.label(format!("{n} splats on GPU"));
-                    } else {
-                        ui.label("no scene on GPU");
-                    }
-                    if let Some(v) = self.last_inspect.clone() {
-                        let count = v
-                            .get("splats")
-                            .and_then(|s| s.get("count"))
-                            .map(|c| c.to_string())
-                            .unwrap_or_default();
-                        let sh = v
-                            .get("splats")
-                            .and_then(|s| s.get("sh_degree"))
-                            .map(|c| c.to_string())
-                            .unwrap_or_default();
-                        ui.label(format!("inspected: count {count}, sh {sh}"));
-                        if let Some(bb_min) = v.get("splats").and_then(|s| s.get("bbox_min")) {
-                            ui.monospace(format!("bbox_min {bb_min}"));
-                        }
-                        if let Some(bb_max) = v.get("splats").and_then(|s| s.get("bbox_max")) {
-                            ui.monospace(format!("bbox_max {bb_max}"));
-                        }
-                    } else {
-                        ui.label("Run Inspect for density + SH telemetry.");
-                    }
-                });
-                if self.show_engines {
-                    card_frame(ui, |ui| {
-                        ui.label(egui::RichText::new("Engines").strong());
-                        ui.small("Probe only looks for files; nothing is executed here.");
-                        if ui.button("Probe engines").clicked() {
-                            self.do_engines();
-                        }
-                    });
-                }
-                if self.show_train {
-                    card_frame(ui, |ui| {
-                        ui.label(egui::RichText::new("Training jobs").strong());
-                        ui.horizontal(|ui| {
-                            ui.label("action");
-                            egui::ComboBox::from_id_salt("train_action")
-                                .selected_text(self.train_action.clone())
-                                .show_ui(ui, |ui| {
-                                    for a in ["plan", "start", "status", "log", "cancel", "list"] {
-                                        ui.selectable_value(
-                                            &mut self.train_action,
-                                            a.to_string(),
-                                            a,
-                                        );
-                                    }
-                                });
-                            ui.label("sfm");
-                            egui::ComboBox::from_id_salt("train_sfm")
-                                .selected_text(self.train_sfm.clone())
-                                .show_ui(ui, |ui| {
-                                    for s in ["colmap", "glomap"] {
-                                        ui.selectable_value(&mut self.train_sfm, s.to_string(), s);
-                                    }
-                                });
-                        });
-                        ui.label("video path (exactly one of video / images / dataset):");
-                        ui.text_edit_singleline(&mut self.train_video);
-                        ui.label("images_dir:");
-                        ui.text_edit_singleline(&mut self.train_images);
-                        ui.label("dataset dir:");
-                        ui.text_edit_singleline(&mut self.train_dataset);
-                        ui.label("output (.ply/.spz):");
-                        ui.text_edit_singleline(&mut self.train_output);
-                        ui.horizontal(|ui| {
-                            ui.label("job_id");
-                            ui.text_edit_singleline(&mut self.train_job_id);
-                            ui.label("name");
-                            ui.text_edit_singleline(&mut self.train_name);
-                        });
-                        if ui.button("Run train action").clicked() {
-                            self.do_train();
-                        }
-                        ui.small("start spawns a detached supervisor; poll with status/log.");
-                    });
-                }
-                if self.show_library {
-                    card_frame(ui, |ui| {
-                        if let Some(chosen) = library::show(ui, &mut self.library) {
-                            self.path = chosen;
-                            self.pending_open = true;
-                            self.status_text = format!("loading {}", self.path);
-                        }
-                    });
-                }
-                if self.show_worlds {
-                    card_frame(ui, |ui| match worlds::show(ui, &mut self.worlds) {
-                        WorldsUiEvent::None => {}
-                        WorldsUiEvent::OpenSettings => self.open_settings(SettingsTab::WorldLabs),
-                        WorldsUiEvent::RunAction => self.do_worlds(),
-                        WorldsUiEvent::QuickGet(id) => {
-                            self.worlds.world_id = id.clone();
-                            self.do_worlds_args("get", json!({"action": "get", "world_id": id}));
-                        }
-                        WorldsUiEvent::QuickFetch(id) => {
-                            self.worlds.world_id = id.clone();
-                            let args = WorldsPanelState::fetch_args_for(&id, &self.worlds.dest);
-                            self.do_worlds_args("fetch", args);
-                        }
-                        WorldsUiEvent::GalleryFetch { url, name } => {
-                            self.do_worlds_args(
-                                "gallery_fetch",
-                                json!({"action": "gallery_fetch", "url": url, "name": name}),
-                            );
-                        }
-                    });
-                }
-                if self.show_media {
-                    card_frame(ui, |ui| {
-                        if let MediaUiEvent::Dispatch { op, args } =
-                            media::show(ui, &mut self.media)
-                        {
-                            self.push_undo(op);
-                            match dispatch(op, &args) {
-                                Ok(v) => {
-                                    self.media.ingest_result(op, &v);
-                                    if v["dry_run"] == false {
-                                        self.refresh_credit_chip();
-                                    }
-                                    self.set_result(op, v);
-                                }
-                                Err(e) => {
-                                    self.media.disarm();
-                                    self.set_error(op, e);
-                                }
-                            }
-                        }
-                    });
-                }
-                if !self.result.is_empty() {
-                    card_frame(ui, |ui| {
-                        ui.label(egui::RichText::new(self.result_title.clone()).strong());
-                        egui::ScrollArea::vertical()
-                            .max_height(220.0)
-                            .show(ui, |ui| {
-                                ui.monospace(&self.result);
-                            });
-                        if ui.button("Copy result").clicked() {
-                            ui.ctx().copy_text(self.result.clone());
-                        }
-                    });
-                }
-                let _ = ui;
-            });
-    }
-
     /// Drives a `--screenshot` run: once the scene (if any) is loaded, let a
     /// few frames settle, ask for the window image, save it, close.
     fn step_shot(&mut self, ctx: &egui::Context) {
-        let pending_open = self.pending_open;
+        let pending_open = self.pending_open || self.loading.is_some() || self.job.is_some();
         let Some(shot) = self.shot.as_mut() else {
             return;
         };
@@ -1618,19 +858,24 @@ impl SplatApp {
             );
         }
         ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
-        if self.loaded.is_none() {
-            let note = if self.viewport_note.is_empty() {
-                "enter an input path and press Load"
-            } else {
-                &self.viewport_note
-            };
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
+        let note = match (&self.loading, self.loaded) {
+            (Some(_), _) => self.working_on().unwrap_or_default(),
+            (None, _) if !self.viewport_note.is_empty() => self.viewport_note.clone(),
+            (None, None) => {
+                "Drop a .ply, .spz or .splat file here, or press Open. Sample shows a ready scene."
+                    .to_string()
+            }
+            (None, Some(_)) => String::new(),
+        };
+        if !note.is_empty() {
+            let text = ui.painter().layout(
                 note,
-                egui::FontId::proportional(14.0),
-                egui::Color32::GRAY,
+                egui::FontId::proportional(16.0),
+                egui::Color32::from_gray(220),
+                (rect.width() - 24.0).max(40.0),
             );
+            let at = rect.center() - text.size() / 2.0;
+            ui.painter().galley(at, text, egui::Color32::WHITE);
             return;
         }
         if resp.dragged() {
@@ -1661,189 +906,6 @@ impl SplatApp {
                 size_px,
             },
         ));
-    }
-
-    fn dialogs(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        let dlg = self.active_dialog;
-        if dlg == Some(ActiveDialog::CommandPalette) {
-            egui::Window::new("Command Palette (Ctrl+K)")
-                .collapsible(false)
-                .resizable(true)
-                .show(ctx, |ui| {
-                    ui.label("Fuzzy filter, Enter runs the first match. All commands go through dispatch.");
-                    ui.text_edit_singleline(&mut self.palette_query);
-                    let q = self.palette_query.to_lowercase();
-                    let mut cmds: Vec<(&str, &str)> = vec![
-                        ("inspect", "Inspect current path"),
-                        ("convert", "Convert input to output"),
-                        ("synth", "Write synthetic splats"),
-                        ("edit", "Run edit pipeline"),
-                        ("merge", "Merge splat files"),
-                        ("render", "Render PNG still"),
-                        ("engine_status", "Probe external engines"),
-                        ("worlds ledger", "Show Marble spend ledger"),
-                        ("worlds credits", "Check Marble credits"),
-                        ("worlds generate (dry run)", "Plan a Marble generation, no spend"),
-                        ("train plan", "Dry-run a training pipeline"),
-                        ("train list", "List training jobs"),
-                        ("mesh", "Build a GLB box collider"),
-                        ("recolor", "Tint near-grey splats"),
-                        ("trellis plan", "Plan one photo through TRELLIS.2"),
-                        ("load scene", "Upload current path to the GPU viewport"),
-                        ("reset camera", "Reset orbit camera"),
-                    ];
-                    cmds.retain(|(id, label)| {
-                        q.is_empty() || id.contains(&q) || label.to_lowercase().contains(&q)
-                    });
-                    for (id, label) in cmds {
-                        if ui.button(format!("{id} - {label}")).clicked() {
-                            match id {
-                                "inspect" => self.do_inspect(),
-                                "convert" => self.do_convert(),
-                                "synth" => self.do_synth(),
-                                "edit" => self.do_edit_run(),
-                                "merge" => self.do_merge(),
-                                "render" => self.do_render(),
-                                "engine_status" => self.do_engines(),
-                                "mesh" => self.do_mesh(),
-                                "recolor" => self.do_recolor(),
-                                "trellis plan" => self.do_trellis("plan"),
-                                "load scene" => self.load_scene(frame),
-                                "reset camera" => self.view = View::default(),
-                                _ if id.starts_with("worlds") => {
-                                    if id.contains("ledger") {
-                                        self.worlds.action = "ledger".to_string();
-                                    } else if id.contains("credits") {
-                                        self.worlds.action = "credits".to_string();
-                                    } else {
-                                        self.worlds.action = "generate".to_string();
-                                    }
-                                    self.do_worlds();
-                                }
-                                _ if id.starts_with("train") => {
-                                    if id.contains("list") {
-                                        self.train_action = "list".to_string();
-                                    } else {
-                                        self.train_action = "plan".to_string();
-                                    }
-                                    self.do_train();
-                                }
-                                _ => {}
-                            }
-                            self.active_dialog = None;
-                        }
-                    }
-                    if ui.button("Close (Esc)").clicked() {
-                        self.active_dialog = None;
-                    }
-                });
-        }
-        if dlg == Some(ActiveDialog::KeyboardShortcuts) {
-            egui::Window::new("Keyboard Shortcuts (F1)").show(ctx, |ui| {
-                for (k, v) in [
-                    ("Ctrl+O", "Open splat, upload to viewport"),
-                    ("Ctrl+S", "Convert input to output"),
-                    ("Ctrl+Shift+S", "Focus output field"),
-                    ("Ctrl+E", "Render PNG still"),
-                    ("Ctrl+K", "Command palette"),
-                    ("Ctrl+J", "Chat"),
-                    ("F1", "This cheat sheet"),
-                    ("Ctrl+Z / Ctrl+Y", "Undo / redo path fields"),
-                    ("Ctrl+,", "Settings (skins, World Labs key, engines)"),
-                    ("drag / wheel / double-click", "Orbit / zoom / reset camera"),
-                ] {
-                    ui.monospace(format!("{k:22} {v}"));
-                }
-                if ui.button("Close").clicked() {
-                    self.active_dialog = None;
-                }
-            });
-        }
-        if dlg == Some(ActiveDialog::ProjectDocs) {
-            egui::Window::new("Project Files and Docs").show(ctx, |ui| {
-                ui.label("Local repo docs (open in an editor):");
-                for f in [
-                    "docs/PRD.md",
-                    "docs/TIERED_PLAN.md",
-                    "docs/UI_PARITY.md",
-                    "docs/SECRETS_STANDARD.md",
-                    "AGENTS.md",
-                    "README.md",
-                ] {
-                    ui.monospace(f);
-                }
-                ui.small("Keys: Settings > World Labs, or `splatcraft-cli secret set worlds`. Stored values are never shown.");
-                if ui.button("Close").clicked() {
-                    self.active_dialog = None;
-                }
-            });
-        }
-        if dlg == Some(ActiveDialog::LicensesNotices) {
-            egui::Window::new("Licenses and Notices").show(ctx, |ui| {
-                ui.label("splatcraft: MIT OR Apache-2.0. 100% Safe Rust in L3 (forbid unsafe).");
-                ui.label("Crates: splat-formats, splat-ops, splat-view (wgpu-3dgs-viewer 0.8), splat-worlds, splat-train, craft-secrets, splatcraft-core, splatcraft-mcp, splatcraft-app.");
-                ui.label("Third-party: eframe/egui 0.37, wgpu 30, serde_json, clap, reqwest (rustls), keyring, png, pollster.");
-                ui.label("SPZ layout verified against the reference `spz` crate; no code copied.");
-                if ui.button("Close").clicked() {
-                    self.active_dialog = None;
-                }
-            });
-        }
-        if dlg == Some(ActiveDialog::About) {
-            egui::Window::new("About SplatCraft").show(ctx, |ui| {
-                ui.heading("SplatCraft");
-                ui.label(format!("Version {}", splatcraft_core::VERSION));
-                ui.label("Gaussian splat toolkit: inspect, convert, edit, merge, render, generate, train.");
-                ui.label("100% Safe Rust in L3. Single dispatch bus shared by CLI, MCP, and UI.");
-                ui.label("Build: UNKNOWN-DATE local build (see git log for commit).");
-                if ui.button("Close").clicked() {
-                    self.active_dialog = None;
-                }
-            });
-        }
-        if dlg == Some(ActiveDialog::Settings)
-            && self.settings.show(ctx, &mut self.skin) == SettingsEvent::Close
-        {
-            self.active_dialog = None;
-        }
-        if dlg == Some(ActiveDialog::NewSplat) {
-            match new_splat::show(ctx) {
-                NewSplatChoice::None => {}
-                NewSplatChoice::Close => self.active_dialog = None,
-                NewSplatChoice::DiyTrainVideoOrPhotos { use_glomap } => {
-                    self.show_inspector = true;
-                    self.show_train = true;
-                    self.train_action = "plan".to_string();
-                    self.train_sfm = if use_glomap { "glomap" } else { "colmap" }.to_string();
-                    self.status_text =
-                        format!("DIY Track: Training Jobs ready (sfm={})", self.train_sfm);
-                    self.active_dialog = None;
-                }
-                NewSplatChoice::DiySharpPhoto => {
-                    self.show_inspector = true;
-                    self.show_engines = true;
-                    self.status_text =
-                        "DIY Track: run `splatcraft-cli sharp --args '{\"action\":\"plan\",\"image\":\"photo.jpg\"}'` (Apple ml-sharp)"
-                            .to_string();
-                    self.active_dialog = None;
-                }
-                NewSplatChoice::WorldLabs { kind } => {
-                    self.show_inspector = true;
-                    self.show_worlds = true;
-                    self.worlds.action = "generate".to_string();
-                    self.worlds.kind = kind.to_string();
-                    self.status_text =
-                        format!("World Labs Track: Marble Worlds ready (kind={kind}, dry run)");
-                    self.active_dialog = None;
-                }
-                NewSplatChoice::OpenSettingsWorldLabs => {
-                    self.open_settings(SettingsTab::WorldLabs);
-                }
-                NewSplatChoice::OpenSettingsEngines => {
-                    self.open_settings(SettingsTab::Engines);
-                }
-            }
-        }
     }
 
     /// The chat sits at the right edge, outside the inspector.
@@ -1877,11 +939,6 @@ impl SplatApp {
     }
 }
 
-fn pretty(r: splatcraft_core::Result<Value>) -> String {
-    let v = r.unwrap_or_else(|e| error_json(&e));
-    serde_json::to_string_pretty(&v).unwrap_or_default()
-}
-
 impl SplatApp {
     /// Help topic for what is in front: the open Settings tab, the Work Board,
     /// else Getting started.
@@ -1904,106 +961,45 @@ impl SplatApp {
 
 impl eframe::App for SplatApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        if self.pending_open && frame.wgpu_render_state().is_some() {
+        let ctx = ui.ctx().clone();
+        self.poll_work(&ctx, frame);
+        if self.pending_open {
             self.pending_open = false;
             self.load_scene(frame);
         }
-        self.step_shot(ui.ctx());
-        handle_zoom(ui.ctx());
+        self.step_shot(&ctx);
+        handle_zoom(&ctx);
         // Skin colours every frame, as devcraft does (cheap: one set_visuals),
         // and the same palette as suite tokens for craft-biz-ui widgets (kanban).
-        self.skin.apply_to_ctx(ui.ctx());
-        craft_biz_ui::theme::set_tokens(ui.ctx(), self.skin.palette().tokens());
-        self.help.show(ui.ctx());
-        self.diagnostics.show(ui.ctx());
+        self.skin.apply_to_ctx(&ctx);
+        craft_biz_ui::theme::set_tokens(&ctx, self.skin.palette().tokens());
+        self.help.show(&ctx);
+        self.diagnostics.show(&ctx);
         if self.gpu_info.is_none() {
             if let Some(rs) = frame.wgpu_render_state() {
                 let i = rs.adapter.get_info();
                 self.gpu_info = Some(format!("{} ({:?})", i.name, i.backend));
             }
         }
-        match self.wizard.show(ui.ctx(), self.gpu_info.as_deref()) {
+        match self.wizard.show(&ctx, self.gpu_info.as_deref()) {
             Some(WizardAction::OpenSettings(tab)) => self.open_settings(tab),
-            Some(WizardAction::OpenSplat(p)) => {
-                self.path = p;
-                self.pending_open = true;
-            }
+            Some(WizardAction::OpenSample) => self.open_sample(),
             None => {}
         }
-        if let Some(BoardAction::OpenSplat(p)) = self.board.show(ui.ctx()) {
-            self.path = p;
-            self.pending_open = true;
+        if let Some(BoardAction::OpenSplat(p)) = self.board.show(&ctx) {
+            self.open_path(p);
         }
         // Asset-server status for the tagline (file read + local probe, every 10 s).
-        if self.settings.tick() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(150));
-        } else {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_secs(10));
-        }
-        // Global shortcuts.
-        ui.ctx().input(|i| {
-            if i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::O) {
-                // handled below via flag to avoid borrow issues
-            }
-        });
-        let ctrl = ui.ctx().input(|i| i.modifiers.command);
-        let shift = ui.ctx().input(|i| i.modifiers.shift);
-        if ctrl && !shift && ui.ctx().input(|i| i.key_pressed(egui::Key::K)) {
-            self.palette_query.clear();
-            self.active_dialog = Some(ActiveDialog::CommandPalette);
-        }
-        if ctrl && !shift && ui.ctx().input(|i| i.key_pressed(egui::Key::J)) {
-            self.chat.open = !self.chat.open;
-        }
-        if ctrl && !shift && ui.ctx().input(|i| i.key_pressed(egui::Key::Comma)) {
-            self.open_settings(SettingsTab::General);
-        }
-        if ui.ctx().input(|i| i.key_pressed(egui::Key::F1)) {
-            let topic = self.help_topic_in_front();
-            self.help.open_at(topic);
-        }
-        if ctrl && !shift && ui.ctx().input(|i| i.key_pressed(egui::Key::O)) {
-            self.load_scene(frame);
-        }
-        if ctrl && !shift && ui.ctx().input(|i| i.key_pressed(egui::Key::S)) {
-            self.do_convert();
-        }
-        if ctrl && !shift && ui.ctx().input(|i| i.key_pressed(egui::Key::E)) {
-            self.do_render();
-        }
-        if ctrl && !shift && ui.ctx().input(|i| i.key_pressed(egui::Key::Z)) {
-            self.undo();
-        }
-        if ctrl && ui.ctx().input(|i| i.key_pressed(egui::Key::Y)) {
-            self.redo();
-        }
-        if ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.active_dialog = None;
-        }
+        let wait = if self.settings.tick() { 150 } else { 10_000 };
+        ctx.request_repaint_after(std::time::Duration::from_millis(wait));
 
+        self.take_drop(&ctx);
+        self.shortcuts(&ctx, frame);
         self.menu_bar(ui, frame);
-        self.dialogs(ui.ctx(), frame);
-
-        self.tick_credit_chip();
-        egui::Panel::bottom("statusbar").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Status:");
-                ui.label(&self.status_text);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format!("splatcraft v{}", splatcraft_core::VERSION));
-                    ui.separator();
-                    let resp = ui.small_button(&self.credit_chip_label).on_hover_text(
-                        "Click to refresh World Labs API credits (platform.worldlabs.ai; separate from web credits)",
-                    );
-                    if resp.clicked() {
-                        self.refresh_credit_chip();
-                    }
-                });
-            });
-        });
-
+        self.dialogs(&ctx, frame);
+        self.welcome_screen(&ctx);
+        self.tick_credit_chip(&ctx);
+        self.status_bar(ui);
         self.toolbox_panel(ui);
         self.chat_dock(ui);
         self.inspector_panel(ui);
@@ -2028,20 +1024,55 @@ impl eframe::App for SplatApp {
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(120));
             }
-            ui.heading("splatcraft workstation");
-            self.quick_row(ui, frame);
+            let name = std::path::Path::new(&self.scene_path)
+                .file_name()
+                .map_or_else(
+                    || "No splat open".into(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+            ui.add(egui::Label::new(egui::RichText::new(name).heading()).truncate())
+                .on_hover_text(&self.scene_path);
+            self.quick_row(ui);
             ui.separator();
             if self.show_viewport {
                 if let Some(n) = self.loaded {
-                    ui.label(format!(
-                        "{n} splats | drag or arrows: orbit, wheel or +/-: zoom, double-click or Home: reset"
-                    ));
+                    ui.add(
+                        egui::Label::new(format!(
+                            "{n} splats | drag or arrows: turn, wheel or +/-: zoom, double-click or Home: reset"
+                        ))
+                        .truncate(),
+                    );
                 }
                 self.viewport(ui);
             } else {
                 ui.label("Viewport hidden (View menu to restore).");
             }
-            let _ = pretty(Ok(json!({"success": true})));
+        });
+    }
+}
+
+impl SplatApp {
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("statusbar").show(ui, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(format!("v{}", splatcraft_core::VERSION));
+                ui.separator();
+                let chip = ui.small_button(&self.credit_chip_label).on_hover_text(
+                    "Asks World Labs for your API credits (platform.worldlabs.ai; separate from web credits)",
+                );
+                if chip.clicked() {
+                    self.refresh_credit_chip();
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let busy = self.working_on();
+                    if busy.is_some() {
+                        ui.spinner();
+                    }
+                    let text = busy.unwrap_or_else(|| self.status_text.clone());
+                    ui.add(egui::Label::new(&text).truncate())
+                        .on_hover_text(&text);
+                });
+            });
         });
     }
 }
@@ -2165,9 +1196,9 @@ pub fn run_smoke_checks() -> Result<Vec<String>, String> {
         "Keyboard Shortcuts...",
         "Project Files and Docs...",
         "Licenses and Notices...",
+        "Welcome Screen...",
         "About SplatCraft",
         "Settings... (Ctrl+,)",
-        "splatcraft workstation",
     ] {
         check_string_for_tofu(s).map_err(|e| e.to_string())?;
     }
@@ -2180,9 +1211,39 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
 
+    /// The real window without a graphics adapter, with a data folder of its own.
+    pub(super) fn harness(w: f32, h: f32) -> egui_kittest::Harness<'static, SplatApp> {
+        static DATA: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        DATA.get_or_init(|| {
+            let dir =
+                std::env::temp_dir().join(format!("splatcraft-app-test-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            // The user's data folder, moved; SPLATCRAFT_DATA itself is shown in Settings.
+            std::env::set_var("LOCALAPPDATA", &dir);
+            std::env::set_var("XDG_DATA_HOME", &dir);
+            dir
+        });
+        egui_kittest::Harness::builder()
+            .with_size(egui::vec2(w, h))
+            .build_eframe(|cc| {
+                apply_text_scale(&cc.egui_ctx);
+                SplatApp::default()
+            })
+    }
+
     #[test]
     fn glyph_allowlist() {
-        let src = include_str!("app.rs");
+        let src = [
+            include_str!("app.rs"),
+            include_str!("app/dialogs.rs"),
+            include_str!("app/files.rs"),
+            include_str!("app/inspector.rs"),
+            include_str!("app/menu.rs"),
+            include_str!("app/toolbox.rs"),
+            include_str!("app/welcome.rs"),
+            include_str!("app/work.rs"),
+        ]
+        .concat();
         let mut bad: Vec<u32> = Vec::new();
         for ch in src.chars() {
             if !ch.is_ascii() && !matches!(ch, '\u{00B0}' | '\u{00D7}' | '\u{00B7}' | '\u{2026}') {
