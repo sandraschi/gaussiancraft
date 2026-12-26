@@ -1,5 +1,13 @@
 # splatcraft
 
+**View and edit Gaussian splats on your own PC.** Open PLY and SPZ files, orbit around them, crop, clean up, merge, convert, and render stills.
+
+**[Download for Windows](https://github.com/sandraschi/splatcraft/releases/latest)** (free, open source, no account; the `setup.exe` needs no admin rights)
+
+![splatcraft window with a photorealistic potted plant made of 113,648 splats, tools on the left, inspector on the right](docs/images/app-dark.png)
+
+*Houseplant capture by Marcel Padilla (CC-BY-4.0), opened in splatcraft.*
+
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)
 ![Rust 1.90+](https://img.shields.io/badge/rust-1.90%2B-orange?logo=rust)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio-purple)
