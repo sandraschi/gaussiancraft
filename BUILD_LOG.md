@@ -1,9 +1,11 @@
-# Build log - SplatCraft
+# Build log - GaussianCraft (formerly SplatCraft)
 
 What went wrong while building releases, and what was changed. Newest first.
 
 ## 0.5.0 - 2026-12-26
 
+- **The Linux package script stopped** (`target/release/GaussianCraft: No such file`). The rename had written the
+  display name where the program name belongs. Fixed; the script was run again to the end.
 - **MCP check failed ("parse error").** The release script ran in Windows PowerShell 5.1 on a UTF-8
   console, which sends a byte-order mark before piped text. Any client started that way was refused.
   The server now accepts the mark (test: `a_byte_order_mark_before_the_first_message_is_accepted`).
