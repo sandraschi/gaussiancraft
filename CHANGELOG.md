@@ -2,11 +2,15 @@
 
 ## 0.5.0 - 2026-12-26
 
+The app is now called GaussianCraft, formerly SplatCraft. Your data folder, stored keys, settings, `SPLATCRAFT_*`
+variables and Unity folders go on working. It is installed beside SplatCraft, which you can uninstall in Windows.
+Agents (MCP clients) need the new program name, `gaussiancraft-cli.exe`.
+
 The beta-readiness release: honest errors, no hidden downloads, a window that does what it says.
 
 New
 
-- Welcome screen with a sample scene, one click away: a lighthouse island drawn by SplatCraft's own code.
+- Welcome screen with a sample scene, one click away: a lighthouse island drawn by GaussianCraft's own code.
 - Open and save dialogs, drag and drop, "Open result", closing a scene, pictures from the current view.
 - Pictures with a transparent background (`render --transparent`).
 - `.splat` files are read and written by our own code.
@@ -14,7 +18,7 @@ New
 
 Changed
 
-- Your data is kept in `%LOCALAPPDATA%\splatcraft` (and the usual places on Linux and macOS), not in a
+- Your data is kept in `%LOCALAPPDATA%\gaussiancraft` (and the usual places on Linux and macOS), not in a
   `data` folder where the program was started. An older folder is found and goes on being used.
 - Nothing is downloaded without a clear yes. The version of splat-transform is pinned.
 - No online checks before you ask for them.

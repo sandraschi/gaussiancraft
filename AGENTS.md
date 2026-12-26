@@ -61,7 +61,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 
 ## This repository
 
-SplatCraft: a pure-Rust craft app for 3D Gaussian splats. This section came from the
+GaussianCraft: a pure-Rust craft app for 3D Gaussian splats. This section came from the
 repository's own agent rules (kept whole, headings moved one level down) on 2026-12-07, when
 the shared rules above were added from storytold/craft-contrib `standards/app-agents.md`
 (main, 2026-12-07). Refresh the shared part from that file; edit only this section here.
@@ -69,9 +69,9 @@ the shared rules above were added from storytold/craft-contrib `standards/app-ag
 ### How the shared rules apply here
 
 - **Checks (rule 33):** `cargo xtask ci` (fmt, clippy `-D warnings`, test, assets, layers,
-  wasm, cargo-deny), then `splatcraft --smoke`. The snapshot goldens are Linux renders and
+  wasm, cargo-deny), then `gaussiancraft --smoke`. The snapshot goldens are Linux renders and
   are ignored on other platforms.
-- **Unsafe (rule 13):** only `crates/splatcraft-core/src/winproc.rs` (Windows: clear the
+- **Unsafe (rule 13):** only `crates/gaussiancraft-core/src/winproc.rs` (Windows: clear the
   inherit flag on our standard handles, open a URL with its handler). Each block has a
   `// SAFETY:` comment. The crate is `#![deny(unsafe_code)]`; the app is
   `#![forbid(unsafe_code)]`.
@@ -82,13 +82,13 @@ the shared rules above were added from storytold/craft-contrib `standards/app-ag
   `bunx @playcanvas/splat-transform` (pinned version, `ops::SPLAT_TRANSFORM_PACKAGE`) downloads
   a program: it is started only with `allow_download`, which the user gives as a flag or as the
   answer to a question in the window. Without it the op returns `needs_download`.
-- **Agent entry point (rule 18):** `splatcraft-cli mcp` refuses to start without
+- **Agent entry point (rule 18):** `gaussiancraft-cli mcp` refuses to start without
   `--automation-read-root` and `--automation-write-root`; user paths are read inside
   either and written only inside the write root (`paths::resolve`, `paths::resolve_out`,
   `paths::writable`). Links, junctions, hard links, streams and device names that lead outside
   are refused; the real place is checked, not the text. The app's own data folder is not a user path.
 - **Feature names (rule 22):** `docs/feature-names.md`, enforced by
-  `crates/splatcraft-core/tests/it/naming.rs`.
+  `crates/gaussiancraft-core/tests/it/naming.rs`.
 - **Departures, with reasons:**
   - Rule 10: shared UI code comes from `sandraschi/craft-biz` (pinned `rev`), not
     storytold/craft-libs, until those crates move there.
@@ -97,7 +97,7 @@ the shared rules above were added from storytold/craft-contrib `standards/app-ag
     call storytold/craft-common-actions yet. No release workflow: releases are built
     locally by `scripts/release.ps1` (owner's decision).
   - Rule 19: no append-only progress log.
-  - Rule 30: only `splatcraft-core` has `tests/it/main.rs`; the other crates keep unit
+  - Rule 30: only `gaussiancraft-core` has `tests/it/main.rs`; the other crates keep unit
     tests beside the code.
   - Work happens on a single trunk, `master`, at the owner's instruction (below), not in
     pull requests.
@@ -119,20 +119,20 @@ so tools that write files must emit LF. After bulk writes, check:
 | `splat-ops` | lib | Pure edit ops: crop, prune, transform, merge, reduce_sh |
 | `splat-view` | lib | `LiveScene` (GPU upload, camera, compute, draw) via wgpu-3dgs-viewer 0.8 (wgpu 30, same as egui-wgpu 0.37); headless `render` and the egui viewport both use it |
 | `splat-worlds` | lib | Marble API client behind a `Transport` trait, JSONL spend ledger, credit cap (reqwest blocking, rustls) |
-| `craft-secrets` | lib | Env var first, then OS credential store (keyring). No splatcraft dependencies; shared pattern for craft apps, see docs/SECRETS_STANDARD.md |
+| `craft-secrets` | lib | Env var first, then OS credential store (keyring). No GaussianCraft dependencies; shared pattern for craft apps, see docs/SECRETS_STANDARD.md |
 | `splat-train` | lib | Tool locator, `Probe` trait (reads `--help`), pure stage planner, job store, detached supervisor |
-| `splatcraft-core` | L1 | `dispatch(op, &Value) -> Result<Value>`; paths, engines probe, ops |
-| `splatcraft-mcp` | L2 | `splatcraft-cli` binary: clap CLI plus MCP 2026-07-28 stdio; hidden `job-run` supervisor and `serve-run` asset-server entries |
-| `splatcraft-app` | L3 | egui desktop host, calls `dispatch` in-process, `--smoke` |
+| `gaussiancraft-core` | L1 | `dispatch(op, &Value) -> Result<Value>`; paths, engines probe, ops |
+| `gaussiancraft-mcp` | L2 | `gaussiancraft-cli` binary: clap CLI plus MCP 2026-07-28 stdio; hidden `job-run` supervisor and `serve-run` asset-server entries |
+| `gaussiancraft-app` | L3 | egui desktop host, calls `dispatch` in-process, `--smoke` |
 
 CLI, MCP and app share `dispatch`. Never put logic in a front end.
-The MCP server and the app's chat share one tool table, `splatcraft_core::tools`. A new tool or
+The MCP server and the app's chat share one tool table, `gaussiancraft_core::tools`. A new tool or
 action must be classified in `tools::reads_only` (when in doubt: not read-only, so the chat asks
 first); anything that spends credits or cannot be undone needs a `tools::confirm_note`. The chat
 dock and the LLM settings come from `craft_biz_ui::chat`; extend them there, not here.
 Ops: status, engine_status, inspect, convert, synth, edit, merge, render, worlds, library, prompts, settings, train, sharp, mesh, recolor, recipe, trellis, export, serve, hub, paintings, plex, board, diagnostics, llm.
 
-Coordinate frames when handing data to other apps: splatcraft writes PLY in RDF (Y down);
+Coordinate frames when handing data to other apps: GaussianCraft writes PLY in RDF (Y down);
 glTF and Marble's collider GLB are Y up (RUB). `mesh` builds its box in glTF's frame.
 `export target=blender` rotates the splat -90 degrees about X so it lines up with the
 glTF importer's Z-up result; verified against a real Marble collider (0.16 m median).
@@ -142,19 +142,19 @@ Check alignment with an off-centre splat: a centred one hides a flipped axis.
 
 - The data folder comes from `datadir::data_dir()` only (not from the current folder).
 - The window never blocks: long calls go through `SplatApp::run_op`, loading through
-  `load_scene` (`crates/splatcraft-app/src/app/work.rs`). Every field needs a name; the
+  `load_scene` (`crates/gaussiancraft-app/src/app/work.rs`). Every field needs a name; the
   window tests fail without one.
 - App icon and sample scene are drawn by code in this repository (`make_icon.rs`, `sample.rs`).
 - Workspace lints deny `unwrap_used`, `expect_used`, `panic`, `unimplemented`, `todo`.
   Tests may `#![allow]` unwrap/expect.
 - stdout of the MCP server is 100% JSON-RPC. Logs go to stderr.
 - Errors are `{success:false,error,error_type}`. No silent fallbacks.
-- String args capped at 4096 chars. If `SPLATCRAFT_ROOT` is set, paths must stay inside it.
+- String args capped at 4096 chars. If `GAUSSIANCRAFT_ROOT` is set, paths must stay inside it.
 - Hostile input: validate sizes against real byte length before allocating.
 - No stubs presented as features. Unsupported formats return `unsupported` (SPZ SH degree 4 does today).
 - No mocks that hide missing behaviour. `synth` data is labelled synthetic.
-- Secrets: never read, print, log, store or ask for an API key value. No MCP tool, chat tool or `dispatch` op may expose secrets; only the owner writes them, by typing into `splatcraft-cli secret set|delete` or the masked key field in the app's Settings window (owner's decision 2026-12-02, see docs/SECRETS_STANDARD.md rule 3). Do not remove that Settings field. If a key is needed, tell the owner to use Settings > World Labs or run `splatcraft-cli secret set worlds`. The same holds for LLM provider keys: Settings > LLM only, and no `splat_llm_set_key` tool (owner's decision 2026-12-24).
-- Asset server (`serve`, owner's decision 2026-12-04): the one listening socket in splatcraft.
+- Secrets: never read, print, log, store or ask for an API key value. No MCP tool, chat tool or `dispatch` op may expose secrets; only the owner writes them, by typing into `gaussiancraft-cli secret set|delete` or the masked key field in the app's Settings window (owner's decision 2026-12-02, see docs/SECRETS_STANDARD.md rule 3). Do not remove that Settings field. If a key is needed, tell the owner to use Settings > World Labs or run `gaussiancraft-cli secret set worlds`. The same holds for LLM provider keys: Settings > LLM only, and no `splat_llm_set_key` tool (owner's decision 2026-12-24).
+- Asset server (`serve`, owner's decision 2026-12-04): the one listening socket in GaussianCraft.
   It must stay bound to 127.0.0.1, GET/HEAD only, read-only, data folder only (other files
   only via `url share=true`, which copies into `<data>/share`), no directory listing, no CORS
   header, off until started. Port 11093 (registered in mcd operations/WEBAPP_PORTS.md).
@@ -172,7 +172,7 @@ Check alignment with an off-centre splat: a centred one hides a flipped axis.
 ### Gates (all must be green before commit)
 
 `just fmt-check`, `just check` (clippy `-D warnings`), `just test`, `just build-release`,
-then `splatcraft --smoke`. `just ci` runs the first three.
+then `gaussiancraft --smoke`. `just ci` runs the first three.
 
 ### Git and branch hygiene
 
@@ -199,7 +199,7 @@ in gamecraft and must not recur).
 
 ### Install requests
 
-If asked to install splatcraft (for example "install splatcraft from github.com/sandraschi/splatcraft"), follow the "Agent install steps" in INSTALL.md exactly. Keep INSTALL.md in step with the release script and README whenever install paths, env vars or artifacts change.
+If asked to install GaussianCraft (for example "install GaussianCraft from github.com/sandraschi/gaussiancraft"), follow the "Agent install steps" in INSTALL.md exactly. Keep INSTALL.md in step with the release script and README whenever install paths, env vars or artifacts change.
 
 ### Lineage
 
@@ -223,7 +223,7 @@ Apache-2.0/MIT `spz` crate source as reference only; no code copied.
   is true, and the ledger entry is written only after a successful POST. Never run a
   confirmed generate without the owner's explicit say-so. Never print or return the API
   key (`WORLDLABS_API_KEY`). Tests use the fake transport (`splat-worlds` feature `testing`),
-  never the network. Tests that touch `SPLATCRAFT_DATA` or the cap env serialize on a mutex
+  never the network. Tests that touch `GAUSSIANCRAFT_DATA` or the cap env serialize on a mutex
   (`crate::ENV_LOCK` in core).
 - The viewport needs the adapter's real limits (`main.rs` overrides eframe's default device
   descriptor); with wgpu defaults, large scenes fail on the 128 MiB storage buffer limit.
@@ -231,11 +231,11 @@ Apache-2.0/MIT `spz` crate source as reference only; no code copied.
 - SPZ is lossy by design (8-bit colour, 24-bit fixed positions, quantised SH).
 - Training: tool flags are discovered from `--help` (`Probe`), never assumed. Brush v0.3.x
   uses `--total-steps`, newer builds `--total-train-iters`. The supervisor runs no shell.
-  Tool lookup: env override (`SPLATCRAFT_<TOOL>`, wrong override means not found), PATH, then
-  `SPLATCRAFT_TOOLS`. Job state lives in `<data>/jobs/<id>/` (`job.json`, `log.txt`, `cancel`)
+  Tool lookup: env override (`GAUSSIANCRAFT_<TOOL>`, wrong override means not found), PATH, then
+  `GAUSSIANCRAFT_TOOLS`. Job state lives in `<data>/jobs/<id>/` (`job.json`, `log.txt`, `cancel`)
   plus `<data>/jobs.jsonl`; heartbeat 5 s, stale after 45 s means `lost`. Tests that spawn
   tools point the tool env vars at nonexistent files.
 - Downloaded engines live outside the repo (Goliath: `D:\Dev\tools\splatcraft`, set
-  `SPLATCRAFT_TOOLS`). Brush ships as `brush_app.exe`. Never commit binaries.
+  `GAUSSIANCRAFT_TOOLS`). Brush ships as `brush_app.exe`. Never commit binaries.
 - Generated or animated clips make poor COLMAP input; use steady orbit footage of a real
   object. `check_sparse` fails with a hint when COLMAP finds no model.
