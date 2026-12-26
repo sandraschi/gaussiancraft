@@ -12,12 +12,12 @@ ml-sharp, optional) makes a rough splat from a single photo in about a second.
 ## Installing the tools
 
 Put the tools in one folder and choose it in Settings > DIY Engines > Tools folder, or put
-them on PATH. Each tool can also be pointed at directly with `SPLATCRAFT_<TOOL>` (for
-example `SPLATCRAFT_BRUSH`).
+them on PATH. Each tool can also be pointed at directly with `GAUSSIANCRAFT_<TOOL>` (for
+example `GAUSSIANCRAFT_BRUSH`).
 
 ## Running a job
 
-Training jobs run in their own process, so you can close splatcraft while one runs. Plan
+Training jobs run in their own process, so you can close GaussianCraft while one runs. Plan
 first: the plan shows the exact commands without running anything. A job appears on the
 Work Board under Queued, then Training, then Ready.
 

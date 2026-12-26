@@ -1,8 +1,8 @@
 # LLM and chat
 
 The chat dock (**Ctrl+J**, or Window > Chat) answers questions about your splats and runs
-splatcraft for you: "how many splats are in this file?", "remove the faint ones", "render it
-from the left". It knows splatcraft's tools, the file you have open and the camera.
+GaussianCraft for you: "how many splats are in this file?", "remove the faint ones", "render it
+from the left". It knows GaussianCraft's tools, the file you have open and the camera.
 
 ## Set it up
 
@@ -32,20 +32,20 @@ file as plain text, the page says so in red; **Save selection** moves it.
 
 **View prompt** shows exactly what is sent. Your own standing instructions and the switch for
 transcripts are at the bottom of Settings > LLM. On Windows, transcripts are in
-`AppData\Local\splatcraft\chat`; on Linux and macOS none are written yet.
+`AppData\Local\gaussiancraft\chat`; on Linux and macOS none are written yet.
 
 A small local model makes mistakes. Read the card before you allow a call.
 
 ## Agents
 
 Agents can drive everything through the MCP server:
-`splatcraft-cli mcp` speaks the Model Context Protocol over stdio, so Claude, Cursor or
-another MCP client gets every splatcraft function as a tool, without a separate key here.
+`gaussiancraft-cli mcp` speaks the Model Context Protocol over stdio, so Claude, Cursor or
+another MCP client gets every GaussianCraft function as a tool, without a separate key here.
 Start it with two folders, `--automation-read-root` and `--automation-write-root`: the
 agent can open files only inside them and write only inside the write folder. Without both
 the server does not start.
 
 Agents and the command line can also see and change which model is used
-(`splatcraft-cli llm status`, `list`, `use`, `evict`, `test`; the tools are `splat_llm_...`).
+(`gaussiancraft-cli llm status`, `list`, `use`, `evict`, `test`; the tools are `splat_llm_...`).
 None of them takes or shows a key. Choosing or unloading an Ollama model affects every program
 that uses Ollama on this computer.

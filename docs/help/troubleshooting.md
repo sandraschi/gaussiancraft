@@ -1,10 +1,10 @@
 # Troubleshooting
 
-**The viewport stays empty or the app will not start.** splatcraft needs a GPU with
+**The viewport stays empty or the app will not start.** GaussianCraft needs a GPU with
 Vulkan, DirectX 12 or Metal. Update the graphics driver.
 
 **An engine shows as missing.** Settings > DIY Engines: set the tools folder, or point
-`SPLATCRAFT_<TOOL>` at the program. Scan again afterwards.
+`GAUSSIANCRAFT_<TOOL>` at the program. Scan again afterwards.
 
 **A training job failed.** The board card shows the reason. Common ones: too few images,
 COLMAP found no cameras (footage did not overlap enough), Brush wrote nothing (the dataset

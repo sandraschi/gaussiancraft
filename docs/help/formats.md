@@ -1,6 +1,6 @@
 # Formats
 
-- **PLY**: the standard training output, full precision, large. splatcraft writes it in the
+- **PLY**: the standard training output, full precision, large. GaussianCraft writes it in the
   3DGS convention (right, down, front).
 - **SPZ**: Niantic's compressed format, about 10 times smaller. Lossy by design (8-bit
   colour, fixed-point positions). Versions 2, 3 and 4 are read; version 3 is
@@ -9,7 +9,7 @@
 - **SPLAT**: the simple 32-byte format of early web viewers. No view-dependent colour, 8-bit
   colour and rotation. Read and written.
 - **SOG, KSPLAT, splat GLB**: need the separate program splat-transform by PlayCanvas. If it is
-  not installed, splatcraft asks before anything is downloaded.
+  not installed, GaussianCraft asks before anything is downloaded.
 - **GLB**: the collider mesh that comes with Marble worlds, or that `mesh` builds. Y up.
 
 `convert` turns one splat format into the other. It writes atomically and does not

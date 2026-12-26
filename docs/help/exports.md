@@ -1,8 +1,8 @@
 # Exports and VR hand-offs
 
 - **Blender**: a `.blend` with the splat (as points) and its collider. Needs Blender 4.x.
-- **Unity**: splat and collider copied into `Assets/SplatCraft/<name>/` of your project.
-  Needs a Unity project; glTFast for the collider.
+- **Unity**: splat and collider copied into `Assets/GaussianCraft/<name>/` of your project.
+  A scene already in `Assets/SplatCraft` is updated there. Needs a Unity project; glTFast for the collider.
 - **Resonite**: the collider placed in your world, and a URL for the splat to paste in.
   Needs Resonite hosting a world with ResoniteLink on, and XRCraft.
 - **Overte**: the collider placed as a model, optional panorama skybox. Needs a local
@@ -13,7 +13,7 @@ mode that shows what would happen first.
 
 ## The local asset server
 
-Resonite and Overte load files from a URL. splatcraft can serve its data folder on
+Resonite and Overte load files from a URL. GaussianCraft can serve its data folder on
 `http://127.0.0.1:11093/files/` (Settings > Data > Start server). It answers only this
 computer, is read-only, and is off until you start it. The status bar says when it is on.
 
@@ -25,5 +25,5 @@ computer, is read-only, and is off until you start it. The status bar says when 
 
 ## Marble Adventure hub
 
-`splatcraft-cli hub launch` starts the Marble Adventure Godot game that walks between your
+`gaussiancraft-cli hub launch` starts the Marble Adventure Godot game that walks between your
 Marble worlds.
