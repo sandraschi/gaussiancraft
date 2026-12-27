@@ -421,6 +421,20 @@ mod tests {
         s
     }
 
+    /// The blob with every splat at a depth of its own. The graphics card numbers splats
+    /// from many threads, so those at the same depth may be drawn in another order next time.
+    fn layers() -> Splats {
+        let mut s = blob();
+        let ahead = gs::Camera::new(0.1..10.0, 1.0).get_forward();
+        let n = s.positions.len() as f32;
+        for (i, p) in s.positions.iter_mut().enumerate() {
+            let at = Vec3::from_array(*p);
+            let depth = (i as f32 / n - 0.5) * 0.4;
+            *p = (at + ahead * (depth - at.dot(ahead))).to_array();
+        }
+        s
+    }
+
     #[test]
     fn framing_is_sane() {
         let (c, r) = frame_scene(&blob()).unwrap();
@@ -442,37 +456,43 @@ mod tests {
         assert!(matches!(render(&blob(), &bad), Err(ViewError::Input(_))));
     }
 
+    /// Largest difference of a colour value when both are laid over black.
+    fn apart(a: &Image, b: &Image) -> u32 {
+        let over = |p: &[u8; 4], k: usize| u32::from(p[k]) * u32::from(p[3]) / 255;
+        let (a, b) = (a.rgba.as_chunks::<4>().0, b.rgba.as_chunks::<4>().0);
+        a.iter()
+            .zip(b)
+            .flat_map(|(p, q)| (0..3).map(move |k| over(p, k).abs_diff(over(q, k))))
+            .max()
+            .unwrap()
+    }
+
     /// Laid over black, the transparent picture must look like the black one.
     #[test]
     fn a_transparent_render_is_the_same_picture_without_the_background() {
-        let black = RenderOptions {
+        let on_black = RenderOptions {
             width: 160,
             height: 120,
             ..RenderOptions::default()
         };
-        let clear = RenderOptions {
+        let on_nothing = RenderOptions {
             transparent: true,
-            ..black.clone()
+            ..on_black.clone()
         };
-        let (black, clear) = match (render(&blob(), &black), render(&blob(), &clear)) {
+        let scene = layers();
+        let (black, clear) = match (render(&scene, &on_black), render(&scene, &on_nothing)) {
             (Ok(a), Ok(b)) => (a, b),
             (Err(ViewError::NoGpu(m)), _) => return eprintln!("skipped, no GPU: {m}"),
             other => panic!("render failed: {:?} {:?}", other.0.err(), other.1.err()),
         };
         assert_eq!(clear.rgba[3], 0, "the corner is empty");
         assert_eq!(black.rgba[3], 255);
-        for (b, c) in black
-            .rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(clear.rgba.as_chunks::<4>().0)
-        {
-            for k in 0..3 {
-                let over = u32::from(c[k]) * u32::from(c[3]) / 255;
-                assert!(over.abs_diff(u32::from(b[k])) <= 3, "{b:?} {c:?}");
-            }
-        }
+        let d = apart(&black, &clear);
+        assert!(
+            d <= 3,
+            "{d} apart; the black one rendered again: {}",
+            apart(&black, &render(&scene, &on_black).unwrap())
+        );
     }
 
     #[test]
