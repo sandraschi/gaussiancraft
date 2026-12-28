@@ -153,6 +153,66 @@ impl Default for View {
     }
 }
 
+/// Splats the graphics card sorts at a time (`HISTO_BLOCK_KVS` in `wgpu-3dgs-viewer`).
+const SORT_BLOCK: u32 = 3840;
+
+/// `Viewer::new` with a longer list of splat numbers. The sort reads and writes whole blocks;
+/// past the end of the list, Metal hits the last splat instead of leaving the entry out.
+fn new_viewer(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    gaussians: &Gaussians,
+) -> Result<gs::Viewer, ViewError> {
+    let err = |e: &dyn fmt::Display| ViewError::Gpu(format!("viewer: {e}"));
+    let len = u32::try_from(gaussians.len()).map_err(|e| err(&e))?;
+    let camera_buffer = gs::CameraBuffer::new(device);
+    let model_transform_buffer = gs::core::ModelTransformBuffer::new(device);
+    let gaussian_transform_buffer = gs::core::GaussianTransformBuffer::new(device);
+    let gaussians_buffer = gs::core::GaussiansBuffer::new(device, gaussians);
+    let indirect_args_buffer = gs::IndirectArgsBuffer::new(device);
+    let radix_sort_indirect_args_buffer = gs::RadixSortIndirectArgsBuffer::new(device);
+    let indirect_indices_buffer =
+        gs::IndirectIndicesBuffer::new(device, len.next_multiple_of(SORT_BLOCK));
+    let gaussians_depth_buffer = gs::GaussiansDepthBuffer::new(device, len);
+    let preprocessor = gs::Preprocessor::new(
+        device,
+        &camera_buffer,
+        &model_transform_buffer,
+        &gaussian_transform_buffer,
+        &gaussians_buffer,
+        &indirect_args_buffer,
+        &radix_sort_indirect_args_buffer,
+        &indirect_indices_buffer,
+        &gaussians_depth_buffer,
+    )
+    .map_err(|e| err(&e))?;
+    let radix_sorter =
+        gs::RadixSorter::new(device, &gaussians_depth_buffer, &indirect_indices_buffer);
+    let renderer = gs::Renderer::new(
+        device,
+        &gs::RendererCreateOptions::new(format),
+        &camera_buffer,
+        &model_transform_buffer,
+        &gaussian_transform_buffer,
+        &gaussians_buffer,
+        &indirect_indices_buffer,
+    )
+    .map_err(|e| err(&e))?;
+    Ok(gs::Viewer {
+        camera_buffer,
+        model_transform_buffer,
+        gaussian_transform_buffer,
+        gaussians_buffer,
+        indirect_args_buffer,
+        radix_sort_indirect_args_buffer,
+        indirect_indices_buffer,
+        gaussians_depth_buffer,
+        preprocessor,
+        radix_sorter,
+        renderer,
+    })
+}
+
 /// A scene uploaded to the GPU. Used by the headless [`render`] and by the
 /// egui viewport (which draws it inside egui's own render pass), so both
 /// share one code path.
@@ -180,8 +240,7 @@ impl LiveScene {
         let ply_bytes = ply::write(&splats).map_err(|e| ViewError::Input(e.to_string()))?;
         let gaussians = Gaussians::read_from(&mut Cursor::new(ply_bytes), GaussiansSource::Ply)
             .map_err(|e| ViewError::Input(format!("viewer could not read the scene: {e}")))?;
-        let mut viewer: gs::Viewer = gs::Viewer::new(device, format, &gaussians)
-            .map_err(|e| ViewError::Gpu(format!("viewer: {e}")))?;
+        let mut viewer = new_viewer(device, format, &gaussians)?;
         viewer.update_model_transform(
             queue,
             Vec3::ZERO,
@@ -255,6 +314,25 @@ impl LiveScene {
     }
 }
 
+/// The strongest graphics card, with everything it can do switched on.
+fn open_gpu() -> Result<(wgpu::Device, wgpu::Queue), ViewError> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        compatible_surface: None,
+        force_fallback_adapter: false,
+        apply_limit_buckets: false,
+    }))
+    .map_err(|e| ViewError::NoGpu(e.to_string()))?;
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("gaussiancraft render"),
+        required_limits: adapter.limits(),
+        ..Default::default()
+    }))
+    .map_err(|e| ViewError::Gpu(e.to_string()))
+}
+
 pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError> {
     if splats.is_empty() {
         return Err(ViewError::Input("no splats to render".into()));
@@ -272,21 +350,7 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
     {
         return Err(ViewError::Input("camera parameters out of range".into()));
     }
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        compatible_surface: None,
-        force_fallback_adapter: false,
-        apply_limit_buckets: false,
-    }))
-    .map_err(|e| ViewError::NoGpu(e.to_string()))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("gaussiancraft render"),
-        required_limits: adapter.limits(),
-        ..Default::default()
-    }))
-    .map_err(|e| ViewError::Gpu(e.to_string()))?;
+    let (device, queue) = open_gpu()?;
 
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let mut scene = LiveScene::new(&device, &queue, format, splats, opts.gaussian_scale)?;
@@ -493,6 +557,26 @@ mod tests {
             "{d} apart; the black one rendered again: {}",
             apart(&black, &render(&scene, &on_black).unwrap())
         );
+    }
+
+    /// The sort works in whole blocks. Entries past the end of the list of splat numbers
+    /// would hit the last real one on macOS, which lost up to three splats per picture.
+    #[test]
+    fn the_list_of_splat_numbers_holds_whole_sort_blocks() {
+        use gs::core::BufferWrapper;
+        let (device, queue) = match open_gpu() {
+            Ok(g) => g,
+            Err(ViewError::NoGpu(m)) => return eprintln!("skipped, no GPU: {m}"),
+            Err(e) => panic!("{e}"),
+        };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        for n in [1, 3000, SORT_BLOCK as usize, SORT_BLOCK as usize + 1] {
+            let scene = LiveScene::new(&device, &queue, format, &synthetic(n, 0, 5), 1.0).unwrap();
+            // The library rounds its own buffer of sort keys up, with room for four per splat.
+            let keys = scene.viewer.gaussians_depth_buffer.buffer().size() / 4;
+            let numbers = scene.viewer.indirect_indices_buffer.buffer().size();
+            assert_eq!(numbers, keys, "{n} splats");
+        }
     }
 
     #[test]

@@ -35,6 +35,7 @@ Fixed
 - The toolbar was cut off in the default window.
 - Negative camera angles work on the command line.
 - The MCP server refused the first message of clients started from Windows PowerShell 5.1 (byte-order mark).
+- On macOS, every picture lost two or three splats and drew others twice.
 
 ## 0.4.0 - 2026-12-24
 

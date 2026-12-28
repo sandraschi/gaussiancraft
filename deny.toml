@@ -20,6 +20,9 @@ ignore = [
     # the runtime decoder is ruzstd 0.9.1, and the v4 reader caps every stream against the
     # real byte length before allocating.
     { id = "RUSTSEC-2026-0344", reason = "only via splats dev-dep tests; runtime uses fixed ruzstd 0.9.1 with pre-allocation caps" },
+    # zbus 5.19.1 (2026-12-28, in Cargo.lock) contains the correction, but the advisory names only
+    # 6.9.0 so far. Remove this entry once the advisory lists 5.19.1. Never go below 5.19.1.
+    { id = "RUSTSEC-2026-0724", reason = "fixed in the locked zbus 5.19.1; the advisory does not list the 5.x release yet" },
 ]
 
 [licenses]
