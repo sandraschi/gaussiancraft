@@ -170,10 +170,18 @@ impl SplatApp {
         ui.horizontal_wrapped(|ui| {
             short_text(ui, "Smallest opacity", &mut self.prune_min_opacity);
             short_text(ui, "Largest size", &mut self.prune_max_scale);
+            short_text(ui, "Floater radius", &mut self.prune_floater_radius);
+            short_text(ui, "Min neighbors", &mut self.prune_min_neighbors);
         });
         if ui.button("Add prune step").clicked() {
             self.add_prune_step();
         }
+        ui.horizontal(|ui| {
+            short_text(ui, "Opacity scale", &mut self.opacity_scale);
+            if ui.button("Add opacity step").clicked() {
+                self.add_opacity_step();
+            }
+        });
         ui.strong("Move, turn, scale");
         three(ui, "move", &mut self.tr_translate);
         three(ui, "axis", &mut self.tr_axis);
@@ -205,7 +213,7 @@ impl SplatApp {
                 self.clear_steps();
             }
         });
-        ui.small("x points right, y down, z forward. Turning a splat with SH above 0 is refused; reduce it to 0 first.");
+        ui.small("x points right, y down, z forward. Rotation turns SH bands 1 to 3 along with the scene.");
     }
 
     fn photo_section(&mut self, ui: &mut egui::Ui) {

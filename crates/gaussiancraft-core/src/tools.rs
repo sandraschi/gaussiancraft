@@ -40,14 +40,14 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "splat_edit",
-            "description": "Edit a splat file with an ordered pipeline of steps, written to a new file. Edits run in RDF (x right, y down, z front). Steps: {op:'crop',min:[x,y,z],max:[x,y,z],invert?}, {op:'prune',min_opacity?(0..1),max_scale?,drop_non_finite?}, {op:'transform',translate?:[x,y,z],scale?,rotate?:{axis:[x,y,z],degrees}}, {op:'reduce_sh',degree:0..3}. Unknown keys are errors. An edit that leaves no splats, or makes values that are not finite, writes nothing. Rotation of splats with SH degree > 0 is refused (SH rotation not built); reduce_sh to 0 first.",
+            "description": "Edit a splat file with an ordered pipeline of steps, written to a new file. Edits run in RDF (x right, y down, z front). Steps: {op:'crop',min:[x,y,z],max:[x,y,z],invert?}, {op:'prune',min_opacity?(0..1),max_scale?,drop_non_finite?,floater_radius?,min_neighbors?}, {op:'opacity',scale}, {op:'transform',translate?:[x,y,z],scale?,rotate?:{axis:[x,y,z],degrees}}, {op:'reduce_sh',degree:0..3}. Unknown keys are errors. An edit that leaves no splats, or makes values that are not finite, writes nothing. Rotation rotates SH bands 1 to 3 as well as positions and orientations.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "input": {"type": "string"},
                     "output": {"type": "string"},
                     "overwrite": {"type": "boolean", "default": false},
-                    "steps": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "object", "properties": {"op": {"type": "string", "enum": ["crop", "prune", "transform", "reduce_sh"]}}, "required": ["op"]}}
+                    "steps": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "object", "properties": {"op": {"type": "string", "enum": ["crop", "prune", "opacity", "transform", "reduce_sh"]}}, "required": ["op"]}}
                 },
                 "required": ["input", "output", "steps"]
             }
@@ -80,6 +80,7 @@ pub fn tools_list() -> Value {
                     "fov_deg": {"type": "number", "default": 60},
                     "distance_scale": {"type": "number", "default": 1},
                     "gaussian_scale": {"type": "number", "default": 1},
+                    "pan": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "default": [0, 0, 0], "description": "Target offset from scene centre in scene-radius units"},
                     "transparent": {"type": "boolean", "default": false},
                     "overwrite": {"type": "boolean", "default": false}
                 },

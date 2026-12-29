@@ -54,6 +54,7 @@ impl SplatApp {
                     ("Ctrl+,", "Settings"),
                     ("Ctrl+wheel", "Make the whole window larger or smaller"),
                     ("Drag, arrow keys", "Turn the scene"),
+                    ("Right/middle/Shift-drag, Shift+arrows", "Pan the camera"),
                     ("Wheel, + and -", "Zoom the scene"),
                     ("Double-click, Home", "Reset the camera"),
                 ] {

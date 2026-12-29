@@ -42,6 +42,7 @@ const SAMPLE_VIEW: View = View {
     pitch_deg: -18.0,
     fov_deg: 60.0,
     distance_scale: 0.85,
+    pan: [0.0; 3],
 };
 
 fn is_sample(path: &str) -> bool {
@@ -152,6 +153,9 @@ pub struct SplatApp {
     crop_invert: bool,
     prune_min_opacity: String,
     prune_max_scale: String,
+    prune_floater_radius: String,
+    prune_min_neighbors: String,
+    opacity_scale: String,
     tr_translate: [f32; 3],
     tr_scale: String,
     tr_axis: [f32; 3],
@@ -242,6 +246,9 @@ impl Default for SplatApp {
             crop_invert: false,
             prune_min_opacity: String::new(),
             prune_max_scale: String::new(),
+            prune_floater_radius: String::new(),
+            prune_min_neighbors: String::new(),
+            opacity_scale: String::new(),
             tr_translate: [0.0, 0.0, 0.0],
             tr_scale: String::new(),
             tr_axis: [0.0, 1.0, 0.0],
@@ -519,6 +526,7 @@ impl SplatApp {
                        "width": self.render_width, "height": self.render_height,
                        "yaw_deg": self.view.yaw_deg, "pitch_deg": self.view.pitch_deg,
                        "fov_deg": self.view.fov_deg, "distance_scale": self.view.distance_scale,
+                       "pan": self.view.pan,
                        "transparent": self.render_transparent, "overwrite": overwrite}),
             );
         }
@@ -801,8 +809,10 @@ impl SplatApp {
             )
         });
         let step = 5.0;
-        let (left, right, up, down, zoom_in, zoom_out, home) = ui.input(|i| {
+        let pan_step = 0.05;
+        let (shift, left, right, up, down, zoom_in, zoom_out, home) = ui.input(|i| {
             (
+                i.modifiers.shift,
                 i.key_pressed(egui::Key::ArrowLeft),
                 i.key_pressed(egui::Key::ArrowRight),
                 i.key_pressed(egui::Key::ArrowUp),
@@ -812,17 +822,32 @@ impl SplatApp {
                 i.key_pressed(egui::Key::Home),
             )
         });
-        if left {
-            self.view.yaw_deg -= step;
-        }
-        if right {
-            self.view.yaw_deg += step;
-        }
-        if up {
-            self.view.pitch_deg = (self.view.pitch_deg + step).clamp(-89.0, 89.0);
-        }
-        if down {
-            self.view.pitch_deg = (self.view.pitch_deg - step).clamp(-89.0, 89.0);
+        if shift {
+            if left {
+                self.view.pan_screen(pan_step, 0.0);
+            }
+            if right {
+                self.view.pan_screen(-pan_step, 0.0);
+            }
+            if up {
+                self.view.pan_screen(0.0, pan_step);
+            }
+            if down {
+                self.view.pan_screen(0.0, -pan_step);
+            }
+        } else {
+            if left {
+                self.view.yaw_deg -= step;
+            }
+            if right {
+                self.view.yaw_deg += step;
+            }
+            if up {
+                self.view.pitch_deg = (self.view.pitch_deg + step).clamp(-89.0, 89.0);
+            }
+            if down {
+                self.view.pitch_deg = (self.view.pitch_deg - step).clamp(-89.0, 89.0);
+            }
         }
         if zoom_in {
             self.view.distance_scale = (self.view.distance_scale / 1.15).clamp(0.05, 20.0);
@@ -846,7 +871,8 @@ impl SplatApp {
                 loaded,
                 format!("Splat viewport, {state}"),
             );
-            info.hint_text = Some("Arrows orbit, plus and minus zoom, Home resets".into());
+            info.hint_text =
+                Some("Arrows orbit, Shift+arrows pan, plus and minus zoom, Home resets".into());
             info
         });
         if resp.has_focus() {
@@ -880,8 +906,17 @@ impl SplatApp {
         }
         if resp.dragged() {
             let d = resp.drag_delta();
-            self.view.yaw_deg += d.x * 0.4;
-            self.view.pitch_deg = (self.view.pitch_deg - d.y * 0.4).clamp(-89.0, 89.0);
+            let shift = ui.input(|i| i.modifiers.shift);
+            let panning = resp.dragged_by(egui::PointerButton::Middle)
+                || resp.dragged_by(egui::PointerButton::Secondary)
+                || (resp.dragged_by(egui::PointerButton::Primary) && shift);
+            if panning {
+                let h = rect.height().max(1.0);
+                self.view.pan_screen(d.x / h, d.y / h);
+            } else {
+                self.view.yaw_deg += d.x * 0.4;
+                self.view.pitch_deg = (self.view.pitch_deg - d.y * 0.4).clamp(-89.0, 89.0);
+            }
         }
         if resp.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);

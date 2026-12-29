@@ -54,6 +54,8 @@ pub struct RenderOptions {
     pub distance_scale: f32,
     /// Splat size multiplier (1.0 = true size).
     pub gaussian_scale: f32,
+    /// Target offset from scene centre in scene-radius units (viewer frame).
+    pub pan: [f32; 3],
     /// Leave the background transparent (straight alpha) instead of black.
     pub transparent: bool,
 }
@@ -68,6 +70,7 @@ impl Default for RenderOptions {
             fov_deg: 60.0,
             distance_scale: 1.0,
             gaussian_scale: 1.0,
+            pan: [0.0; 3],
             transparent: false,
         }
     }
@@ -140,6 +143,8 @@ pub struct View {
     pub pitch_deg: f32,
     pub fov_deg: f32,
     pub distance_scale: f32,
+    /// Target offset from scene centre in scene-radius units (viewer frame).
+    pub pan: [f32; 3],
 }
 
 impl Default for View {
@@ -149,6 +154,37 @@ impl Default for View {
             pitch_deg: 0.0,
             fov_deg: 60.0,
             distance_scale: 1.0,
+            pan: [0.0; 3],
+        }
+    }
+}
+
+impl View {
+    /// Pan the orbit target by a screen drag expressed as fractions of the
+    /// viewport height (`dx_frac` right, `dy_frac` down). Dragging right moves
+    /// the scene right (target shifts left); dragging down moves the scene down
+    /// (target shifts up). Scales with `distance_scale` for 1:1 cursor feel.
+    pub fn pan_screen(&mut self, dx_frac: f32, dy_frac: f32) {
+        if !(dx_frac.is_finite() && dy_frac.is_finite()) {
+            return;
+        }
+        let scale = if self.distance_scale.is_finite() && self.distance_scale > 0.0 {
+            self.distance_scale
+        } else {
+            1.0
+        };
+        let mut camera = gs::Camera::new(0.1..10.0, self.fov_deg.clamp(10.0, 150.0).to_radians());
+        camera.yaw_by(self.yaw_deg.to_radians());
+        camera.pitch_by(self.pitch_deg.to_radians());
+        let forward = camera.get_forward();
+        let right = camera.get_right();
+        let up = right.cross(forward).normalize_or_zero();
+        // Visible height at target plane in scene-radius units: 2 * dist/r * tan(fov/2) = 2.2 * scale.
+        let span = 2.2 * scale;
+        let delta = (-right * dx_frac + up * dy_frac) * span;
+        let next = Vec3::from_array(self.pan) + delta;
+        if next.is_finite() {
+            self.pan = next.to_array();
         }
     }
 }
@@ -290,7 +326,13 @@ impl LiveScene {
         );
         camera.yaw_by(view.yaw_deg.to_radians());
         camera.pitch_by(view.pitch_deg.to_radians());
-        camera.pos = self.centre - camera.get_forward() * dist;
+        let pan = Vec3::from_array(view.pan);
+        let pan = if pan.is_finite() {
+            pan * self.radius
+        } else {
+            Vec3::ZERO
+        };
+        camera.pos = self.centre + pan - camera.get_forward() * dist;
         self.viewer
             .update_camera(queue, &camera, UVec2::new(size[0].max(1), size[1].max(1)));
     }
@@ -347,6 +389,7 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
         || !(opts.gaussian_scale.is_finite() && opts.gaussian_scale > 0.0)
         || !opts.yaw_deg.is_finite()
         || !opts.pitch_deg.is_finite()
+        || !opts.pan.iter().all(|v| v.is_finite())
     {
         return Err(ViewError::Input("camera parameters out of range".into()));
     }
@@ -361,6 +404,7 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
             pitch_deg: opts.pitch_deg,
             fov_deg: opts.fov_deg,
             distance_scale: opts.distance_scale,
+            pan: opts.pan,
         },
         [opts.width, opts.height],
     );
@@ -504,6 +548,33 @@ mod tests {
         let (c, r) = frame_scene(&blob()).unwrap();
         assert!(c.length() < 0.5 && r > 0.05 && r < 3.0);
         assert!(frame_scene(&Splats::empty(0)).is_none());
+    }
+
+    #[test]
+    fn pan_moves_target_perpendicular_to_view_and_scales_with_distance() {
+        let mut a = View {
+            yaw_deg: 30.0,
+            pitch_deg: -20.0,
+            distance_scale: 1.0,
+            ..View::default()
+        };
+        a.pan_screen(0.25, -0.15);
+        let va = Vec3::from_array(a.pan);
+        assert!(va.length() > 0.1);
+        let mut cam = gs::Camera::new(0.1..10.0, 1.0);
+        cam.yaw_by(a.yaw_deg.to_radians());
+        cam.pitch_by(a.pitch_deg.to_radians());
+        // Pan lies in the camera's image plane (perpendicular to forward).
+        assert!(va.dot(cam.get_forward()).abs() < 1e-4);
+
+        let mut b = View {
+            distance_scale: 2.0,
+            ..a
+        };
+        b.pan = [0.0; 3];
+        b.pan_screen(0.25, -0.15);
+        let vb = Vec3::from_array(b.pan);
+        assert!((vb.length() - 2.0 * va.length()).abs() < 1e-4);
     }
 
     #[test]

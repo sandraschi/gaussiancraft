@@ -5,7 +5,9 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 use splat_formats::{Coords, Splats};
-use splat_ops::{crop_aabb, merge as merge_sets, prune, quat_axis_angle, reduce_sh, transform};
+use splat_ops::{
+    crop_aabb, merge as merge_sets, prune, quat_axis_angle, reduce_sh, scale_opacity, transform,
+};
 use splat_ops::{Prune, Transform};
 
 use crate::error::{Error, Result};
@@ -121,14 +123,39 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
             only_keys(
                 "prune",
                 step,
-                &["op", "min_opacity", "max_scale", "drop_non_finite"],
+                &[
+                    "op",
+                    "min_opacity",
+                    "max_scale",
+                    "drop_non_finite",
+                    "floater_radius",
+                    "min_neighbors",
+                ],
             )?;
+            let min_neighbors = match step.get("min_neighbors") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or_else(|| {
+                            Error::Invalid("'min_neighbors' must be a positive integer".into())
+                        })?,
+                ),
+            };
             let p = Prune {
                 min_opacity: num(step, "min_opacity")?,
                 max_scale: num(step, "max_scale")?,
                 drop_non_finite: flag(step, "drop_non_finite", true)?,
+                floater_radius: num(step, "floater_radius")?,
+                min_neighbors,
             };
             Ok(prune(s, &p)?)
+        }
+        "opacity" => {
+            only_keys("opacity", step, &["op", "scale"])?;
+            let factor = num(step, "scale")?
+                .ok_or_else(|| Error::Invalid("opacity needs 'scale'".into()))?;
+            Ok(scale_opacity(s, factor)?)
         }
         "transform" => {
             only_keys("transform", step, &["op", "translate", "scale", "rotate"])?;
@@ -160,7 +187,7 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
             Ok(reduce_sh(s, d as u8)?)
         }
         other => Err(Error::Invalid(format!(
-            "unknown step op '{other}' (crop, prune, transform, reduce_sh)"
+            "unknown step op '{other}' (crop, prune, opacity, transform, reduce_sh)"
         ))),
     }
 }
@@ -309,19 +336,21 @@ mod tests {
     }
 
     #[test]
-    fn rotation_with_sh_fails_with_step_context() {
+    fn rotation_with_sh_preserves_degree_and_writes_output() {
         let d = tempfile::tempdir().unwrap();
         let (a, b) = (p(&d, "a.ply"), p(&d, "b.ply"));
-        dispatch("synth", &json!({"path": a, "count": 10, "sh_degree": 1})).unwrap();
-        let e = dispatch(
+        dispatch("synth", &json!({"path": a, "count": 10, "sh_degree": 3})).unwrap();
+        let r = dispatch(
             "edit",
             &json!({"input": a, "output": b, "steps": [
-                {"op": "transform", "rotate": {"axis": [0, 0, 1], "degrees": 10}}]}),
+                {"op": "transform", "rotate": {"axis": [0, 0, 1], "degrees": 35}},
+                {"op": "opacity", "scale": 0.75},
+                {"op": "prune", "floater_radius": 5.0, "min_neighbors": 1}
+            ]}),
         )
-        .unwrap_err();
-        assert_eq!(e.error_type(), "unsupported");
-        assert!(e.to_string().contains("step 0"));
-        assert!(!std::path::Path::new(&b).exists());
+        .unwrap();
+        assert_eq!(r["sh_degree"], 3);
+        assert!(std::path::Path::new(&b).exists());
     }
 
     #[test]

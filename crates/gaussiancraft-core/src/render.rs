@@ -28,6 +28,26 @@ fn opt_u32(args: &Value, key: &str, default: u32) -> Result<u32> {
     }
 }
 
+fn opt_vec3(args: &Value, key: &str, default: [f32; 3]) -> Result<[f32; 3]> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(v) => {
+            let a = v
+                .as_array()
+                .filter(|a| a.len() == 3)
+                .ok_or_else(|| Error::Invalid(format!("'{key}' must be an array of 3 numbers")))?;
+            let mut out = [0.0f32; 3];
+            for (i, x) in a.iter().enumerate() {
+                out[i] =
+                    x.as_f64().filter(|f| f.is_finite()).ok_or_else(|| {
+                        Error::Invalid(format!("'{key}' must hold finite numbers"))
+                    })? as f32;
+            }
+            Ok(out)
+        }
+    }
+}
+
 fn map_view(e: ViewError) -> Error {
     match e {
         ViewError::NoGpu(m) => Error::Unsupported(format!("no GPU available for rendering: {m}")),
@@ -67,6 +87,7 @@ pub fn render(args: &Value) -> Result<Value> {
         fov_deg: opt_f32(args, "fov_deg", d.fov_deg)?,
         distance_scale: opt_f32(args, "distance_scale", d.distance_scale)?,
         gaussian_scale: opt_f32(args, "gaussian_scale", d.gaussian_scale)?,
+        pan: opt_vec3(args, "pan", d.pan)?,
         transparent: args
             .get("transparent")
             .and_then(Value::as_bool)
@@ -122,6 +143,12 @@ mod tests {
         let e = dispatch(
             "render",
             &json!({"input": a, "output": png, "width": "wide"}),
+        )
+        .unwrap_err();
+        assert_eq!(e.error_type(), "invalid");
+        let e = dispatch(
+            "render",
+            &json!({"input": a, "output": png, "pan": [1.0, 2.0]}),
         )
         .unwrap_err();
         assert_eq!(e.error_type(), "invalid");

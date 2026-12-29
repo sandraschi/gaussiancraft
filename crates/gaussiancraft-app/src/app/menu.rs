@@ -99,20 +99,45 @@ impl SplatApp {
     }
 
     pub(super) fn add_prune_step(&mut self) {
-        let numbers = number("Smallest opacity", &self.prune_min_opacity).and_then(|opacity| {
-            number("Largest size", &self.prune_max_scale).map(|scale| (opacity, scale))
-        });
-        match numbers {
-            Ok((opacity, scale)) => {
-                let mut step = json!({"op": "prune"});
-                if let Some(v) = opacity {
-                    step["min_opacity"] = json!(v);
-                }
-                if let Some(v) = scale {
-                    step["max_scale"] = json!(v);
-                }
-                self.edit_add(step);
+        let parsed = (|| -> Result<Value, String> {
+            let opacity = number("Smallest opacity", &self.prune_min_opacity)?;
+            let scale = number("Largest size", &self.prune_max_scale)?;
+            let radius = number("Floater radius", &self.prune_floater_radius)?;
+            let neighbors = if self.prune_min_neighbors.trim().is_empty() {
+                None
+            } else {
+                Some(
+                    self.prune_min_neighbors
+                        .trim()
+                        .parse::<usize>()
+                        .map_err(|_| "Min neighbors must be a positive integer".to_string())?,
+                )
+            };
+            let mut step = json!({"op": "prune"});
+            if let Some(v) = opacity {
+                step["min_opacity"] = json!(v);
             }
+            if let Some(v) = scale {
+                step["max_scale"] = json!(v);
+            }
+            if let Some(v) = radius {
+                step["floater_radius"] = json!(v);
+            }
+            if let Some(v) = neighbors {
+                step["min_neighbors"] = json!(v);
+            }
+            Ok(step)
+        })();
+        match parsed {
+            Ok(step) => self.edit_add(step),
+            Err(e) => self.status_text = e,
+        }
+    }
+
+    pub(super) fn add_opacity_step(&mut self) {
+        match number("Opacity scale", &self.opacity_scale) {
+            Ok(Some(v)) => self.edit_add(json!({"op": "opacity", "scale": v})),
+            Ok(None) => self.status_text = "Opacity scale needs a positive number".to_string(),
             Err(e) => self.status_text = e,
         }
     }

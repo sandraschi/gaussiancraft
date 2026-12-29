@@ -10,11 +10,19 @@
 
 pub mod mesh;
 pub mod recolor;
+pub mod sh_rot;
+
+use std::collections::HashMap;
 
 use splat_formats::{rest_coeffs, FormatError, Result, Splats};
 
 fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x).exp())
+}
+
+fn logit(p: f32) -> f32 {
+    let p = p.clamp(1e-6, 1.0 - 1e-6);
+    (p / (1.0 - p)).ln()
 }
 
 /// Keep the splats at `idx`, in that order.
@@ -71,6 +79,76 @@ pub struct Prune {
     /// Drop splats whose largest linear scale exceeds this.
     pub max_scale: Option<f32>,
     pub drop_non_finite: bool,
+    /// Drop isolated floaters with fewer than `min_neighbors` other splats within this radius.
+    pub floater_radius: Option<f32>,
+    /// Minimum neighbor count required within `floater_radius` (defaults to 2 when radius is set).
+    pub min_neighbors: Option<usize>,
+}
+
+fn cell_of(p: [f32; 3], inv_r: f64) -> Option<(i64, i64, i64)> {
+    let x = (f64::from(p[0]) * inv_r).floor();
+    let y = (f64::from(p[1]) * inv_r).floor();
+    let z = (f64::from(p[2]) * inv_r).floor();
+    let limit = (i64::MAX / 2) as f64;
+    if !(x.is_finite() && y.is_finite() && z.is_finite())
+        || x.abs() > limit
+        || y.abs() > limit
+        || z.abs() > limit
+    {
+        return None;
+    }
+    Some((x as i64, y as i64, z as i64))
+}
+
+fn keep_by_neighbors(
+    s: &Splats,
+    candidates: &[usize],
+    radius: f32,
+    min_neighbors: usize,
+) -> Vec<usize> {
+    let inv_r = 1.0 / f64::from(radius);
+    let r2 = f64::from(radius) * f64::from(radius);
+    let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::with_capacity(candidates.len());
+    for &i in candidates {
+        if let Some(c) = cell_of(s.positions[i], inv_r) {
+            grid.entry(c).or_default().push(i);
+        }
+    }
+    let mut kept = Vec::with_capacity(candidates.len());
+    for &i in candidates {
+        let Some((cx, cy, cz)) = cell_of(s.positions[i], inv_r) else {
+            continue;
+        };
+        let pi = s.positions[i];
+        let mut found = 0usize;
+        'cells: for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    if let Some(bucket) = grid.get(&(cx + dx, cy + dy, cz + dz)) {
+                        for &j in bucket {
+                            if j == i {
+                                continue;
+                            }
+                            let pj = s.positions[j];
+                            let ddx = f64::from(pi[0]) - f64::from(pj[0]);
+                            let ddy = f64::from(pi[1]) - f64::from(pj[1]);
+                            let ddz = f64::from(pi[2]) - f64::from(pj[2]);
+                            if ddx * ddx + ddy * ddy + ddz * ddz <= r2 {
+                                found += 1;
+                                if found >= min_neighbors {
+                                    break 'cells;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if found >= min_neighbors {
+            kept.push(i);
+        }
+    }
+    kept
 }
 
 pub fn prune(s: &Splats, p: &Prune) -> Result<Splats> {
@@ -82,6 +160,25 @@ pub fn prune(s: &Splats, p: &Prune) -> Result<Splats> {
     if let Some(m) = p.max_scale {
         if !(m.is_finite() && m > 0.0) {
             return Err(FormatError::Invalid("max_scale must be positive".into()));
+        }
+    }
+    if let Some(r) = p.floater_radius {
+        if !(r.is_finite() && r > 0.0) {
+            return Err(FormatError::Invalid(
+                "floater_radius must be positive".into(),
+            ));
+        }
+    }
+    if p.min_neighbors.is_some() && p.floater_radius.is_none() {
+        return Err(FormatError::Invalid(
+            "min_neighbors requires floater_radius".into(),
+        ));
+    }
+    if let Some(n) = p.min_neighbors {
+        if n == 0 {
+            return Err(FormatError::Invalid(
+                "min_neighbors must be at least 1".into(),
+            ));
         }
     }
     let idx: Vec<usize> = (0..s.len())
@@ -103,7 +200,27 @@ pub fn prune(s: &Splats, p: &Prune) -> Result<Splats> {
             true
         })
         .collect();
+    let idx = match p.floater_radius {
+        Some(r) => keep_by_neighbors(s, &idx, r, p.min_neighbors.unwrap_or(2)),
+        None => idx,
+    };
     Ok(take(s, &idx))
+}
+
+/// Multiply every splat's linear opacity (`sigmoid(o)`) by `factor`, clamped to `(0, 1)`.
+pub fn scale_opacity(s: &Splats, factor: f32) -> Result<Splats> {
+    if !(factor.is_finite() && factor > 0.0) {
+        return Err(FormatError::Invalid(
+            "opacity scale must be a finite positive number".into(),
+        ));
+    }
+    let mut out = s.clone();
+    for o in &mut out.opacities {
+        if o.is_finite() {
+            *o = logit(sigmoid(*o) * factor);
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -175,13 +292,6 @@ pub fn transform(s: &Splats, t: &Transform) -> Result<Splats> {
             }
         }
     };
-    if rot.is_some() && s.sh_degree > 0 {
-        return Err(FormatError::Unsupported(
-            "rotating splats with SH degree > 0 needs SH rotation, which is not built yet; \
-             run reduce_sh to degree 0 first"
-                .into(),
-        ));
-    }
     let mut out = s.clone();
     let ln_s = t.scale.ln();
     for p in &mut out.positions {
@@ -210,6 +320,13 @@ pub fn transform(s: &Splats, t: &Transform) -> Result<Splats> {
                 }
             }
             *r = m;
+        }
+        if out.sh_degree > 0 {
+            let sh_rot = sh_rot::ShRotation::from_quat(q, out.sh_degree);
+            let rest = rest_coeffs(out.sh_degree);
+            for ch in out.sh_rest.chunks_exact_mut(rest) {
+                sh_rot.apply_channel(ch);
+            }
         }
     }
     Ok(out)
@@ -299,6 +416,8 @@ mod tests {
                 min_opacity: Some(0.5),
                 max_scale: None,
                 drop_non_finite: true,
+                floater_radius: None,
+                min_neighbors: None,
             },
         )
         .unwrap();
@@ -310,6 +429,8 @@ mod tests {
                 min_opacity: None,
                 max_scale: Some(0.01),
                 drop_non_finite: true,
+                floater_radius: None,
+                min_neighbors: None,
             },
         )
         .unwrap();
@@ -324,8 +445,62 @@ mod tests {
             min_opacity: None,
             max_scale: None,
             drop_non_finite: true,
+            floater_radius: None,
+            min_neighbors: None,
         };
         assert_eq!(prune(&s, &p).unwrap().len(), 9);
+    }
+
+    #[test]
+    fn prune_drops_isolated_floaters_and_keeps_cluster() {
+        let mut s = synthetic(12, 0, 3);
+        // 10 splats tight around origin; 2 isolated floaters far away.
+        for (i, pos) in s.positions.iter_mut().enumerate().take(10) {
+            *pos = [i as f32 * 0.02, 0.0, 0.0];
+        }
+        s.positions[10] = [10.0, 0.0, 0.0];
+        s.positions[11] = [-10.0, 5.0, 0.0];
+        let out = prune(
+            &s,
+            &Prune {
+                min_opacity: None,
+                max_scale: None,
+                drop_non_finite: true,
+                floater_radius: Some(0.1),
+                min_neighbors: Some(2),
+            },
+        )
+        .unwrap();
+        assert_eq!(out.len(), 10);
+        assert!(out.positions.iter().all(|p| p[0].abs() < 1.0));
+        // min_neighbors without floater_radius is rejected.
+        assert!(prune(
+            &s,
+            &Prune {
+                min_opacity: None,
+                max_scale: None,
+                drop_non_finite: true,
+                floater_radius: None,
+                min_neighbors: Some(2),
+            }
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn scale_opacity_adjusts_linear_alpha() {
+        let mut s = synthetic(4, 0, 7);
+        s.opacities = vec![0.0; 4]; // sigmoid(0.0) == 0.5
+        let dimmer = scale_opacity(&s, 0.5).unwrap();
+        for o in &dimmer.opacities {
+            assert!((sigmoid(*o) - 0.25).abs() < 1e-4);
+        }
+        let brighter = scale_opacity(&s, 1.6).unwrap();
+        for o in &brighter.opacities {
+            assert!((sigmoid(*o) - 0.8).abs() < 1e-4);
+        }
+        assert!(scale_opacity(&s, 0.0).is_err());
+        assert!(scale_opacity(&s, -1.0).is_err());
     }
 
     #[test]
@@ -392,27 +567,33 @@ mod tests {
     }
 
     #[test]
-    fn rotation_with_sh_is_refused_not_faked() {
-        let s = synthetic(5, 1, 2);
-        let q = quat_axis_angle([0.0, 1.0, 0.0], 30.0).unwrap();
-        let e = transform(
-            &s,
-            &Transform {
-                rotate: Some(q),
-                ..Transform::default()
-            },
-        )
-        .unwrap_err();
-        assert!(matches!(e, FormatError::Unsupported(_)));
-        let r = reduce_sh(&s, 0).unwrap();
-        assert!(transform(
-            &r,
-            &Transform {
-                rotate: Some(q),
-                ..Transform::default()
+    fn rotation_with_sh_rotates_and_inverts_cleanly() {
+        for deg in 1..=3 {
+            let s = synthetic(20, deg, 2 + deg as u64);
+            let q = quat_axis_angle([0.3, 1.0, -0.2], 47.0).unwrap();
+            let qi = quat_axis_angle([0.3, 1.0, -0.2], -47.0).unwrap();
+            let a = transform(
+                &s,
+                &Transform {
+                    rotate: Some(q),
+                    ..Transform::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(a.sh_degree, deg);
+            assert_ne!(a.sh_rest, s.sh_rest);
+            let b = transform(
+                &a,
+                &Transform {
+                    rotate: Some(qi),
+                    ..Transform::default()
+                },
+            )
+            .unwrap();
+            for (got, want) in b.sh_rest.iter().zip(&s.sh_rest) {
+                assert!((got - want).abs() < 1e-4, "deg {deg}: {got} vs {want}");
             }
-        )
-        .is_ok());
+        }
     }
 
     #[test]
