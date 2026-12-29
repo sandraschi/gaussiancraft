@@ -156,6 +156,11 @@ pub struct SplatApp {
     prune_floater_radius: String,
     prune_min_neighbors: String,
     opacity_scale: String,
+    color_exposure: String,
+    color_brightness: String,
+    color_contrast: String,
+    color_saturation: String,
+    color_hue_deg: String,
     tr_translate: [f32; 3],
     tr_scale: String,
     tr_axis: [f32; 3],
@@ -249,6 +254,11 @@ impl Default for SplatApp {
             prune_floater_radius: String::new(),
             prune_min_neighbors: String::new(),
             opacity_scale: String::new(),
+            color_exposure: String::new(),
+            color_brightness: String::new(),
+            color_contrast: String::new(),
+            color_saturation: String::new(),
+            color_hue_deg: String::new(),
             tr_translate: [0.0, 0.0, 0.0],
             tr_scale: String::new(),
             tr_axis: [0.0, 1.0, 0.0],
@@ -542,6 +552,19 @@ impl SplatApp {
         self.run_op(
             "mesh",
             json!({"input": input, "output": output.to_string_lossy(), "overwrite": self.overwrite}),
+        );
+    }
+
+    /// A watertight voxel-hull STL mesh written beside the splat.
+    fn do_surface_stl(&mut self) {
+        let Some(input) = self.input() else {
+            return;
+        };
+        let output = std::path::Path::new(&input).with_extension("surface.stl");
+        self.push_undo("surface stl");
+        self.run_op(
+            "mesh",
+            json!({"input": input, "output": output.to_string_lossy(), "mode": "surface", "overwrite": self.overwrite}),
         );
     }
 

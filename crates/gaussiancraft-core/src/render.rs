@@ -1,7 +1,7 @@
 //! `render`: headless GPU still of a splat file, written as PNG.
 
 use serde_json::{json, Value};
-use splat_view::{RenderOptions, ViewError};
+use splat_view::{path, RenderOptions, View, ViewError};
 
 use crate::error::{Error, Result};
 use crate::ops::load;
@@ -56,6 +56,50 @@ fn map_view(e: ViewError) -> Error {
     }
 }
 
+fn write_png_atomic(output: &std::path::Path, png: &[u8]) -> Result<()> {
+    if let Some(dir) = output.parent() {
+        if !dir.as_os_str().is_empty() {
+            std::fs::create_dir_all(dir)?;
+        }
+    }
+    let mut tmp = output.as_os_str().to_owned();
+    tmp.push(".gaussiancraft-tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    std::fs::write(&tmp, png)?;
+    if let Err(e) = std::fs::rename(&tmp, output) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+fn parse_keyframes(args: &Value, base: &View) -> Result<Option<Vec<View>>> {
+    let Some(raw) = args.get("keyframes") else {
+        return Ok(None);
+    };
+    if raw.is_null() {
+        return Ok(None);
+    }
+    let arr = raw
+        .as_array()
+        .filter(|a| a.len() >= 2 && a.len() <= 64)
+        .ok_or_else(|| Error::Invalid("'keyframes' must hold 2 to 64 camera objects".into()))?;
+    let mut out = Vec::with_capacity(arr.len());
+    for kf in arr {
+        if !kf.is_object() {
+            return Err(Error::Invalid("each keyframe must be an object".into()));
+        }
+        out.push(View {
+            yaw_deg: opt_f32(kf, "yaw_deg", base.yaw_deg)?,
+            pitch_deg: opt_f32(kf, "pitch_deg", base.pitch_deg)?,
+            fov_deg: opt_f32(kf, "fov_deg", base.fov_deg)?,
+            distance_scale: opt_f32(kf, "distance_scale", base.distance_scale)?,
+            pan: opt_vec3(kf, "pan", base.pan)?,
+        });
+    }
+    Ok(Some(out))
+}
+
 pub fn render(args: &Value) -> Result<Value> {
     let input = resolve(str_arg(args, "input")?)?;
     let output = crate::paths::resolve_out(str_arg(args, "output")?)?;
@@ -63,21 +107,6 @@ pub fn render(args: &Value) -> Result<Value> {
         .get("overwrite")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let is_png = output
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("png"));
-    if !is_png {
-        return Err(Error::Unsupported(
-            "render output must be a .png file".into(),
-        ));
-    }
-    if output.exists() && !overwrite {
-        return Err(Error::Exists(format!(
-            "'{}' exists (pass overwrite=true)",
-            output.display()
-        )));
-    }
     let d = RenderOptions::default();
     let opts = RenderOptions {
         width: opt_u32(args, "width", d.width)?,
@@ -93,22 +122,104 @@ pub fn render(args: &Value) -> Result<Value> {
             .and_then(Value::as_bool)
             .unwrap_or(false),
     };
+    let base_view = View {
+        yaw_deg: opts.yaw_deg,
+        pitch_deg: opts.pitch_deg,
+        fov_deg: opts.fov_deg,
+        distance_scale: opts.distance_scale,
+        pan: opts.pan,
+    };
+    let keyframes = parse_keyframes(args, &base_view)?;
+    let frames_arg = match args.get("frames") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|&n| (1..=path::MAX_FRAMES).contains(&n))
+                .ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "'frames' must be an integer in 1..={}",
+                        path::MAX_FRAMES
+                    ))
+                })?,
+        ),
+    };
+    let is_sequence = keyframes.is_some() || frames_arg.is_some_and(|n| n > 1);
+    if is_sequence {
+        let (mode, views) = match keyframes {
+            Some(kfs) => {
+                let count = frames_arg.unwrap_or(kfs.len());
+                (
+                    "path",
+                    path::interpolate_path(&kfs, count).map_err(map_view)?,
+                )
+            }
+            None => {
+                let count = frames_arg.unwrap_or(1);
+                let sweep_deg = opt_f32(args, "sweep_deg", 360.0)?;
+                (
+                    "turntable",
+                    path::turntable_views(&base_view, count, sweep_deg).map_err(map_view)?,
+                )
+            }
+        };
+        let targets: Vec<std::path::PathBuf> = (0..views.len())
+            .map(|i| output.join(format!("frame_{i:04}.png")))
+            .collect();
+        if !overwrite {
+            if let Some(existing) = targets.iter().find(|p| p.exists()) {
+                return Err(Error::Exists(format!(
+                    "'{}' exists (pass overwrite=true)",
+                    existing.display()
+                )));
+            }
+        }
+        let (splats, _, _) = load(&input)?;
+        let images = splat_view::render_sequence(&splats, &opts, &views).map_err(map_view)?;
+        std::fs::create_dir_all(&output)?;
+        let mut written = Vec::with_capacity(images.len());
+        let mut total_bytes = 0usize;
+        for (img, target) in images.iter().zip(&targets) {
+            let png = img.to_png().map_err(map_view)?;
+            write_png_atomic(target, &png)?;
+            total_bytes += png.len();
+            written.push(target.to_string_lossy().into_owned());
+        }
+        return Ok(json!({
+            "success": true,
+            "mode": mode,
+            "input": input.to_string_lossy(),
+            "output_dir": output.to_string_lossy(),
+            "frame_count": written.len(),
+            "frames": written,
+            "width": opts.width,
+            "height": opts.height,
+            "splats": splats.len(),
+            "output_bytes": total_bytes,
+            "background": if opts.transparent { "transparent" } else { "black" },
+            "note": "scene uploaded once; frames written as numbered PNGs",
+        }));
+    }
+
+    let is_png = output
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("png"));
+    if !is_png {
+        return Err(Error::Unsupported(
+            "render output must be a .png file".into(),
+        ));
+    }
+    if output.exists() && !overwrite {
+        return Err(Error::Exists(format!(
+            "'{}' exists (pass overwrite=true)",
+            output.display()
+        )));
+    }
     let (splats, _, _) = load(&input)?;
     let image = splat_view::render(&splats, &opts).map_err(map_view)?;
     let png = image.to_png().map_err(map_view)?;
-    if let Some(dir) = output.parent() {
-        if !dir.as_os_str().is_empty() {
-            std::fs::create_dir_all(dir)?;
-        }
-    }
-    let mut tmp = output.as_os_str().to_owned();
-    tmp.push(".gaussiancraft-tmp");
-    let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, &png)?;
-    if let Err(e) = std::fs::rename(&tmp, &output) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
+    write_png_atomic(&output, &png)?;
     Ok(json!({
         "success": true,
         "input": input.to_string_lossy(),
@@ -149,6 +260,15 @@ mod tests {
         let e = dispatch(
             "render",
             &json!({"input": a, "output": png, "pan": [1.0, 2.0]}),
+        )
+        .unwrap_err();
+        assert_eq!(e.error_type(), "invalid");
+        let dir = d.path().join("frames").to_string_lossy().into_owned();
+        let e = dispatch("render", &json!({"input": a, "output": dir, "frames": 999})).unwrap_err();
+        assert_eq!(e.error_type(), "invalid");
+        let e = dispatch(
+            "render",
+            &json!({"input": a, "output": dir, "keyframes": [{"yaw_deg": 0}]}),
         )
         .unwrap_err();
         assert_eq!(e.error_type(), "invalid");

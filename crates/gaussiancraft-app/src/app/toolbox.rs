@@ -119,10 +119,15 @@ impl SplatApp {
             ui.small("The ending decides the format: .ply, .spz or .splat. The endings .sog, .ksplat and .glb need the separate program splat-transform.");
         });
         self.section(ui, Section::Collider, |app, ui| {
-            if ui.button("Build box collider (GLB)").clicked() {
-                app.do_mesh();
-            }
-            ui.small("The collider is one box around the scene; it is written beside the splat.");
+            ui.horizontal(|ui| {
+                if ui.button("Build box collider (GLB)").clicked() {
+                    app.do_mesh();
+                }
+                if ui.button("Surface mesh (STL)").clicked() {
+                    app.do_surface_stl();
+                }
+            });
+            ui.small("Writes a GLB box collider or a watertight voxel-hull STL beside the splat.");
             let label = ui.label("Recolor near-grey splats:");
             egui::ComboBox::from_id_salt("recolor_recipe")
                 .selected_text(app.recolor_recipe.clone())
@@ -182,6 +187,17 @@ impl SplatApp {
                 self.add_opacity_step();
             }
         });
+        ui.strong("Colour");
+        ui.horizontal_wrapped(|ui| {
+            short_text(ui, "Exposure", &mut self.color_exposure);
+            short_text(ui, "Brightness", &mut self.color_brightness);
+            short_text(ui, "Contrast", &mut self.color_contrast);
+            short_text(ui, "Saturation", &mut self.color_saturation);
+            short_text(ui, "Hue deg", &mut self.color_hue_deg);
+        });
+        if ui.button("Add colour step").clicked() {
+            self.add_color_step();
+        }
         ui.strong("Move, turn, scale");
         three(ui, "move", &mut self.tr_translate);
         three(ui, "axis", &mut self.tr_axis);

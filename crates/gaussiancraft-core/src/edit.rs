@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 use splat_formats::{Coords, Splats};
+use splat_ops::color::{adjust_color, ColorAdjust};
 use splat_ops::{
     crop_aabb, merge as merge_sets, prune, quat_axis_angle, reduce_sh, scale_opacity, transform,
 };
@@ -157,6 +158,29 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
                 .ok_or_else(|| Error::Invalid("opacity needs 'scale'".into()))?;
             Ok(scale_opacity(s, factor)?)
         }
+        "color" => {
+            only_keys(
+                "color",
+                step,
+                &[
+                    "op",
+                    "exposure",
+                    "brightness",
+                    "contrast",
+                    "saturation",
+                    "hue_deg",
+                ],
+            )?;
+            let d = ColorAdjust::default();
+            let c = ColorAdjust {
+                exposure: num(step, "exposure")?.unwrap_or(d.exposure),
+                brightness: num(step, "brightness")?.unwrap_or(d.brightness),
+                contrast: num(step, "contrast")?.unwrap_or(d.contrast),
+                saturation: num(step, "saturation")?.unwrap_or(d.saturation),
+                hue_deg: num(step, "hue_deg")?.unwrap_or(d.hue_deg),
+            };
+            Ok(adjust_color(s, &c)?)
+        }
         "transform" => {
             only_keys("transform", step, &["op", "translate", "scale", "rotate"])?;
             let rotate = match step.get("rotate") {
@@ -187,7 +211,7 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
             Ok(reduce_sh(s, d as u8)?)
         }
         other => Err(Error::Invalid(format!(
-            "unknown step op '{other}' (crop, prune, opacity, transform, reduce_sh)"
+            "unknown step op '{other}' (crop, prune, opacity, color, transform, reduce_sh)"
         ))),
     }
 }
@@ -345,6 +369,7 @@ mod tests {
             &json!({"input": a, "output": b, "steps": [
                 {"op": "transform", "rotate": {"axis": [0, 0, 1], "degrees": 35}},
                 {"op": "opacity", "scale": 0.75},
+                {"op": "color", "exposure": 0.25, "saturation": 1.1, "hue_deg": 15},
                 {"op": "prune", "floater_radius": 5.0, "min_neighbors": 1}
             ]}),
         )

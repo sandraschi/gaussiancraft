@@ -40,14 +40,14 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "splat_edit",
-            "description": "Edit a splat file with an ordered pipeline of steps, written to a new file. Edits run in RDF (x right, y down, z front). Steps: {op:'crop',min:[x,y,z],max:[x,y,z],invert?}, {op:'prune',min_opacity?(0..1),max_scale?,drop_non_finite?,floater_radius?,min_neighbors?}, {op:'opacity',scale}, {op:'transform',translate?:[x,y,z],scale?,rotate?:{axis:[x,y,z],degrees}}, {op:'reduce_sh',degree:0..3}. Unknown keys are errors. An edit that leaves no splats, or makes values that are not finite, writes nothing. Rotation rotates SH bands 1 to 3 as well as positions and orientations.",
+            "description": "Edit a splat file with an ordered pipeline of steps, written to a new file. Edits run in RDF (x right, y down, z front). Steps: {op:'crop',min:[x,y,z],max:[x,y,z],invert?}, {op:'prune',min_opacity?(0..1),max_scale?,drop_non_finite?,floater_radius?,min_neighbors?}, {op:'opacity',scale}, {op:'color',exposure?,brightness?,contrast?,saturation?,hue_deg?}, {op:'transform',translate?:[x,y,z],scale?,rotate?:{axis:[x,y,z],degrees}}, {op:'reduce_sh',degree:0..3}. Unknown keys are errors. An edit that leaves no splats, or makes values that are not finite, writes nothing. Rotation rotates SH bands 1 to 3 as well as positions and orientations.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "input": {"type": "string"},
                     "output": {"type": "string"},
                     "overwrite": {"type": "boolean", "default": false},
-                    "steps": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "object", "properties": {"op": {"type": "string", "enum": ["crop", "prune", "opacity", "transform", "reduce_sh"]}}, "required": ["op"]}}
+                    "steps": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "object", "properties": {"op": {"type": "string", "enum": ["crop", "prune", "opacity", "color", "transform", "reduce_sh"]}}, "required": ["op"]}}
                 },
                 "required": ["input", "output", "steps"]
             }
@@ -67,12 +67,12 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "splat_render",
-            "description": "Render a still PNG of a splat file on the GPU (auto-framed orbit camera). Background is black, or transparent with transparent=true. Returns the output path and covered_fraction, not the image. Fails with 'unsupported' when no GPU adapter exists.",
+            "description": "Render a still PNG (or a numbered PNG sequence with frames > 1 or keyframes) of a splat file on the GPU (auto-framed orbit camera). Background is black, or transparent with transparent=true. For sequences, output is a directory and the scene is uploaded once. Returns the output path(s), not the image. Fails with 'unsupported' when no GPU adapter exists.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "input": {"type": "string"},
-                    "output": {"type": "string", "description": "Must end in .png"},
+                    "output": {"type": "string", "description": "Output .png file for a still, or output directory when frames > 1 or keyframes is set"},
                     "width": {"type": "integer", "minimum": 16, "maximum": 4096, "default": 960},
                     "height": {"type": "integer", "minimum": 16, "maximum": 4096, "default": 540},
                     "yaw_deg": {"type": "number", "default": 0},
@@ -81,6 +81,9 @@ pub fn tools_list() -> Value {
                     "distance_scale": {"type": "number", "default": 1},
                     "gaussian_scale": {"type": "number", "default": 1},
                     "pan": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "default": [0, 0, 0], "description": "Target offset from scene centre in scene-radius units"},
+                    "frames": {"type": "integer", "minimum": 1, "maximum": 360, "description": "Number of frames to render (turntable or along keyframes)"},
+                    "sweep_deg": {"type": "number", "default": 360, "description": "Total yaw sweep in degrees for turntable mode"},
+                    "keyframes": {"type": "array", "minItems": 2, "maxItems": 64, "items": {"type": "object"}, "description": "Ordered camera keyframes (yaw_deg, pitch_deg, fov_deg, distance_scale, pan) to interpolate"},
                     "transparent": {"type": "boolean", "default": false},
                     "overwrite": {"type": "boolean", "default": false}
                 },
@@ -252,12 +255,16 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_mesh",
-            "description": "Write a GLB box collider from the finite positions in a .ply or .spz file. This is generated here. It is not Marble's downloaded collider.",
+            "description": "Write a GLB or binary STL mesh from a splat file in Y-up coordinates, with a watertight/manifold check. mode='box' (default) writes a bounding-box collider; mode='surface' writes a closed voxel-hull surface mesh from splats above min_opacity. Generated locally, not Marble's downloaded collider.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "input": {"type": "string"},
-                    "output": {"type": "string", "description": "Must end in .glb"},
+                    "output": {"type": "string", "description": "Must end in .glb or .stl"},
+                    "mode": {"type": "string", "enum": ["box", "surface"], "default": "box"},
+                    "resolution": {"type": "integer", "minimum": 8, "maximum": 128, "default": 32, "description": "Voxel resolution along the longest axis (surface mode)"},
+                    "min_opacity": {"type": "number", "default": 0.1, "description": "Minimum linear opacity 0..1 for surface mode"},
+                    "scale": {"type": "number", "default": 1.0, "description": "Coordinate scale factor (e.g. for millimetre STL export)"},
                     "overwrite": {"type": "boolean", "default": false}
                 },
                 "required": ["input", "output"]

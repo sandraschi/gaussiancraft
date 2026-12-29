@@ -142,6 +142,32 @@ impl SplatApp {
         }
     }
 
+    pub(super) fn add_color_step(&mut self) {
+        let parsed = (|| -> Result<Value, String> {
+            let mut step = json!({"op": "color"});
+            if let Some(v) = number("Exposure", &self.color_exposure)? {
+                step["exposure"] = json!(v);
+            }
+            if let Some(v) = number("Brightness", &self.color_brightness)? {
+                step["brightness"] = json!(v);
+            }
+            if let Some(v) = number("Contrast", &self.color_contrast)? {
+                step["contrast"] = json!(v);
+            }
+            if let Some(v) = number("Saturation", &self.color_saturation)? {
+                step["saturation"] = json!(v);
+            }
+            if let Some(v) = number("Hue deg", &self.color_hue_deg)? {
+                step["hue_deg"] = json!(v);
+            }
+            Ok(step)
+        })();
+        match parsed {
+            Ok(step) => self.edit_add(step),
+            Err(e) => self.status_text = e,
+        }
+    }
+
     pub(super) fn add_transform_step(&mut self) {
         let numbers = number("Scale", &self.tr_scale)
             .and_then(|scale| number("Degrees", &self.tr_deg).map(|deg| (scale, deg)));

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use splat_formats::{synth, Splats};
-use splat_ops::{mesh, recolor};
+use splat_ops::{mesh, recolor, surface};
 
 use crate::error::{Error, Result};
 use crate::ops::{self, format_of};
@@ -20,7 +20,37 @@ pub fn mesh_op(args: &Value) -> Result<Value> {
     let input = resolve(str_arg(args, "input")?)?;
     let output = crate::paths::resolve_out(str_arg(args, "output")?)?;
     let overwrite = flag(args, "overwrite");
-    require_ext(&output, "glb")?;
+    let ext = output
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    let fmt = match ext.as_deref() {
+        Some("glb") => "glb",
+        Some("stl") => "stl",
+        _ => {
+            return Err(Error::Unsupported(
+                "mesh output must be a .glb or .stl file".into(),
+            ))
+        }
+    };
+    let mode = args
+        .get("mode")
+        .and_then(Value::as_str)
+        .unwrap_or("box")
+        .to_ascii_lowercase();
+    if mode != "box" && mode != "surface" {
+        return Err(Error::Invalid(format!(
+            "unknown mesh mode '{mode}' (box, surface)"
+        )));
+    }
+    let scale = match args.get("scale") {
+        None | Some(Value::Null) => 1.0f32,
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x > 0.0)
+            .map(|x| x as f32)
+            .ok_or_else(|| Error::Invalid("'scale' must be a finite positive number".into()))?,
+    };
     refuse_same(&input, &output)?;
     if output.exists() && !overwrite {
         return Err(Error::Exists(format!(
@@ -29,19 +59,72 @@ pub fn mesh_op(args: &Value) -> Result<Value> {
         )));
     }
     let (splats, _fmt, _bytes) = ops::load(&input)?;
-    let built = build_glb(&splats)?;
-    let n = write_bytes(&output, &built.bytes)?;
+    let (tri_mesh, finite) = if mode == "surface" {
+        let resolution = match args.get("resolution") {
+            None | Some(Value::Null) => 32u32,
+            Some(v) => v
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| {
+                    Error::Invalid("'resolution' must be an integer in 8..=128".into())
+                })?,
+        };
+        let min_opacity = match args.get("min_opacity") {
+            None | Some(Value::Null) => 0.1f32,
+            Some(v) => v
+                .as_f64()
+                .filter(|x| x.is_finite())
+                .map(|x| x as f32)
+                .ok_or_else(|| Error::Invalid("'min_opacity' must be a finite number".into()))?,
+        };
+        let m = surface::voxel_surface(&splats, resolution, min_opacity, scale)?;
+        let finite = splats
+            .positions
+            .iter()
+            .filter(|p| p.iter().all(|v| v.is_finite()))
+            .count();
+        (m, finite)
+    } else {
+        let gltf = splats.to_coords(splat_formats::Coords::Rub);
+        let mut b = mesh::bounds(&gltf.positions)?;
+        for k in 0..3 {
+            b.min[k] *= scale;
+            b.max[k] *= scale;
+        }
+        let finite = b.finite;
+        (surface::box_mesh(&b), finite)
+    };
+    let check = surface::check_watertight(&tri_mesh);
+    let b = mesh::bounds(&tri_mesh.vertices)?;
+    let bytes = if fmt == "stl" {
+        surface::write_stl_binary(&tri_mesh, &mode)?
+    } else if mode == "box" {
+        mesh::box_glb(&b)?.bytes
+    } else {
+        surface::write_glb_mesh(&tri_mesh, "surface")?
+    };
+    let n = write_bytes(&output, &bytes)?;
     Ok(json!({
         "success": true,
         "input": input.to_string_lossy(),
         "output": output.to_string_lossy(),
-        "finite": built.bounds.finite,
-        "min": built.bounds.min,
-        "max": built.bounds.max,
-        "vertices": built.vertices,
-        "triangles": built.triangles,
+        "mode": mode,
+        "format": fmt,
+        "finite": finite,
+        "min": b.min,
+        "max": b.max,
+        "vertices": tri_mesh.vertices.len(),
+        "triangles": tri_mesh.triangles.len(),
+        "watertight": check.watertight,
+        "boundary_edges": check.boundary_edges,
+        "non_manifold_edges": check.non_manifold_edges,
+        "signed_volume": check.signed_volume,
         "output_bytes": n,
-        "note": "box collider from this splat's finite positions; not a Marble download",
+        "note": if mode == "surface" {
+            "voxel-hull surface mesh in glTF Y-up frame; watertightness checked"
+        } else {
+            "box collider from this splat's finite positions; not a Marble download"
+        },
     }))
 }
 
@@ -278,16 +361,6 @@ fn write_synth(path: &Path, count: usize, degree: u8, seed: u64) -> Result<()> {
     Ok(())
 }
 
-/// The box is built in glTF's frame (Y up, RUB), whatever the input format:
-/// a .ply loads as RDF (Y down) and a .spz as RUB, and before 2026-12-04 the
-/// box took the input frame as is, so a collider from a .ply came out upside
-/// down relative to glTF viewers and to Marble's own collider.
-fn build_glb(splats: &Splats) -> Result<mesh::BoxGlb> {
-    let gltf = splats.to_coords(splat_formats::Coords::Rub);
-    let b = mesh::bounds(&gltf.positions)?;
-    Ok(mesh::box_glb(&b)?)
-}
-
 fn bridge_path(output: &Path) -> Result<PathBuf> {
     let stem = output
         .file_stem()
@@ -298,17 +371,6 @@ fn bridge_path(output: &Path) -> Result<PathBuf> {
         Some(dir) if !dir.as_os_str().is_empty() => dir.join(name),
         _ => PathBuf::from(name),
     })
-}
-
-fn require_ext(path: &Path, ext: &str) -> Result<()> {
-    let got = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase);
-    if got.as_deref() != Some(ext) {
-        return Err(Error::Unsupported(format!("output must be a .{ext} file")));
-    }
-    Ok(())
 }
 
 fn refuse_same(a: &Path, b: &Path) -> Result<()> {
@@ -443,5 +505,38 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(e.error_type(), "invalid");
+    }
+
+    #[test]
+    fn surface_stl_mesh_is_written_and_checked() {
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("scene.ply");
+        let out = d.path().join("scene.stl");
+        dispatch(
+            "synth",
+            &json!({"path": src.to_string_lossy(), "count": 400, "seed": 5}),
+        )
+        .unwrap();
+        let r = dispatch(
+            "mesh",
+            &json!({
+                "input": src.to_string_lossy(),
+                "output": out.to_string_lossy(),
+                "mode": "surface",
+                "resolution": 16,
+                "min_opacity": 0.1,
+                "scale": 10.0
+            }),
+        )
+        .unwrap();
+        assert_eq!(r["mode"], "surface");
+        assert_eq!(r["format"], "stl");
+        assert!(r["triangles"].as_u64().unwrap() > 0);
+        assert!(r["watertight"].is_boolean());
+        let stl = std::fs::read(&out).unwrap();
+        assert_eq!(
+            stl.len(),
+            84 + r["triangles"].as_u64().unwrap() as usize * 50
+        );
     }
 }
