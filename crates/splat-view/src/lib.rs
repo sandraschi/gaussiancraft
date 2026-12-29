@@ -16,10 +16,12 @@ use std::io::Cursor;
 use std::sync::mpsc;
 
 use splat_formats::{ply, Coords, Splats};
+use wgpu::util::DeviceExt;
 use wgpu_3dgs_viewer as gs;
 use wgpu_3dgs_viewer::core::glam::{UVec2, Vec3};
 use wgpu_3dgs_viewer::core::{
-    GaussianDisplayMode, GaussianMaxStdDev, GaussianShDegree, Gaussians, GaussiansSource,
+    BufferWrapper, GaussianDisplayMode, GaussianMaxStdDev, GaussianShDegree, Gaussians,
+    GaussiansSource,
 };
 
 #[derive(Debug)]
@@ -139,7 +141,7 @@ fn frame_scene(s: &Splats) -> Option<(Vec3, f32)> {
 }
 
 /// Orbit camera state shared by the headless render and the live viewport.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     pub yaw_deg: f32,
     pub pitch_deg: f32,
@@ -218,6 +220,13 @@ impl View {
 /// Splats the graphics card sorts at a time (`HISTO_BLOCK_KVS` in `wgpu-3dgs-viewer`).
 const SORT_BLOCK: u32 = 3840;
 
+/// A splat is drawn as two triangles.
+const CORNERS: u32 = 6;
+
+fn bytes(v: &[u32]) -> Vec<u8> {
+    v.iter().flat_map(|n| n.to_ne_bytes()).collect()
+}
+
 /// `Viewer::new` with a longer list of splat numbers. The sort reads and writes whole blocks;
 /// past the end of the list, Metal hits the last splat instead of leaving the entry out.
 fn new_viewer(
@@ -231,10 +240,21 @@ fn new_viewer(
     let model_transform_buffer = gs::core::ModelTransformBuffer::new(device);
     let gaussian_transform_buffer = gs::core::GaussianTransformBuffer::new(device);
     let gaussians_buffer = gs::core::GaussiansBuffer::new(device, gaussians);
-    let indirect_args_buffer = gs::IndirectArgsBuffer::new(device);
+    let indirect_args_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("draw arguments"),
+        contents: &bytes(&[CORNERS, 0, 0, 0]),
+        usage: gs::IndirectArgsBuffer::DEFAULT_USAGES | wgpu::BufferUsages::COPY_DST,
+    });
+    let indirect_args_buffer =
+        gs::IndirectArgsBuffer::try_from(indirect_args_buffer).map_err(|e| err(&e))?;
     let radix_sort_indirect_args_buffer = gs::RadixSortIndirectArgsBuffer::new(device);
     let indirect_indices_buffer =
-        gs::IndirectIndicesBuffer::new(device, len.next_multiple_of(SORT_BLOCK));
+        gs::IndirectIndicesBuffer::from(device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("splat numbers in drawing order"),
+            size: u64::from(len.next_multiple_of(SORT_BLOCK)) * 4,
+            usage: gs::IndirectIndicesBuffer::DEFAULT_USAGES | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }));
     let gaussians_depth_buffer = gs::GaussiansDepthBuffer::new(device, len);
     let preprocessor = gs::Preprocessor::new(
         device,
@@ -283,7 +303,14 @@ pub struct LiveScene {
     centre: Vec3,
     radius: f32,
     count: usize,
+    /// Where the processor sorts: the positions, and the view they were last sorted for.
+    cpu_sort: Option<(Vec<Vec3>, Option<View>)>,
 }
+
+/// On a Mac the graphics card must not sort. A sort of more than one block makes every block
+/// wait for the one before it, and Metal does not promise that this one ever gets its turn:
+/// GitHub's Macs stalled from 3841 splats on.
+const SORT_ON_CPU: bool = cfg!(target_os = "macos");
 
 impl LiveScene {
     pub fn new(
@@ -292,6 +319,17 @@ impl LiveScene {
         format: wgpu::TextureFormat,
         splats: &Splats,
         gaussian_scale: f32,
+    ) -> Result<LiveScene, ViewError> {
+        Self::with_sort(device, queue, format, splats, gaussian_scale, SORT_ON_CPU)
+    }
+
+    fn with_sort(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        splats: &Splats,
+        gaussian_scale: f32,
+        on_cpu: bool,
     ) -> Result<LiveScene, ViewError> {
         if splats.is_empty() {
             return Err(ViewError::Input("no splats to render".into()));
@@ -330,6 +368,10 @@ impl LiveScene {
             centre,
             radius,
             count: splats.len(),
+            cpu_sort: on_cpu.then(|| {
+                let turned = |p: &[f32; 3]| Vec3::new(-p[0], -p[1], p[2]);
+                (splats.positions.iter().map(turned).collect(), None)
+            }),
         })
     }
 
@@ -361,11 +403,30 @@ impl LiveScene {
         camera.pos = self.centre + pan - camera.get_forward() * dist;
         self.viewer
             .update_camera(queue, &camera, UVec2::new(size[0].max(1), size[1].max(1)));
+        let stale = self.cpu_sort.as_mut().filter(|s| s.1 != Some(*view));
+        if let Some((positions, sorted_for)) = stale {
+            let order = far_to_near(positions, &camera);
+            let count = u32::try_from(order.len()).unwrap_or(u32::MAX);
+            queue.write_buffer(
+                self.viewer.indirect_indices_buffer.buffer(),
+                0,
+                &bytes(&order),
+            );
+            queue.write_buffer(
+                self.viewer.indirect_args_buffer.buffer(),
+                0,
+                &bytes(&[CORNERS, count, 0, 0]),
+            );
+            *sorted_for = Some(*view);
+        }
     }
 
     /// Depth preprocessing and sorting. Records compute passes only, so it
     /// must run before the render pass that calls [`LiveScene::draw`].
     pub fn encode_compute(&self, encoder: &mut wgpu::CommandEncoder) {
+        if self.cpu_sort.is_some() {
+            return;
+        }
         self.viewer
             .preprocessor
             .preprocess(encoder, self.viewer.gaussians_buffer.len() as u32);
@@ -380,6 +441,18 @@ impl LiveScene {
             .renderer
             .render_with_pass(pass, &self.viewer.indirect_args_buffer);
     }
+}
+
+/// The numbers of the splats between the near and far plane, the farthest first.
+fn far_to_near(positions: &[Vec3], camera: &gs::Camera) -> Vec<u32> {
+    let ahead = camera.get_forward();
+    let mut order: Vec<(f32, u32)> = (0..)
+        .zip(positions)
+        .map(|(i, p)| ((*p - camera.pos).dot(ahead), i))
+        .filter(|(depth, _)| (camera.z.start..=camera.z.end).contains(depth))
+        .collect();
+    order.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+    order.into_iter().map(|(_, i)| i).collect()
 }
 
 /// The strongest graphics card, with everything it can do switched on.
@@ -407,6 +480,15 @@ pub fn render_sequence(
     splats: &Splats,
     opts: &RenderOptions,
     views: &[View],
+) -> Result<Vec<Image>, ViewError> {
+    sequence_with(splats, opts, views, SORT_ON_CPU)
+}
+
+fn sequence_with(
+    splats: &Splats,
+    opts: &RenderOptions,
+    views: &[View],
+    on_cpu: bool,
 ) -> Result<Vec<Image>, ViewError> {
     if splats.is_empty() {
         return Err(ViewError::Input("no splats to render".into()));
@@ -438,7 +520,8 @@ pub fn render_sequence(
     let (device, queue) = open_gpu()?;
 
     let format = wgpu::TextureFormat::Rgba8Unorm;
-    let mut scene = LiveScene::new(&device, &queue, format, splats, opts.gaussian_scale)?;
+    let mut scene =
+        LiveScene::with_sort(&device, &queue, format, splats, opts.gaussian_scale, on_cpu)?;
 
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("target"),
@@ -548,6 +631,10 @@ pub fn render_sequence(
 }
 
 pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError> {
+    render_with(splats, opts, SORT_ON_CPU)
+}
+
+fn render_with(splats: &Splats, opts: &RenderOptions, on_cpu: bool) -> Result<Image, ViewError> {
     let view = View {
         yaw_deg: opts.yaw_deg,
         pitch_deg: opts.pitch_deg,
@@ -555,7 +642,7 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
         distance_scale: opts.distance_scale,
         pan: opts.pan,
     };
-    render_sequence(splats, opts, &[view])?
+    sequence_with(splats, opts, &[view], on_cpu)?
         .into_iter()
         .next()
         .ok_or_else(|| ViewError::Gpu("empty render result".into()))
@@ -695,7 +782,6 @@ mod tests {
     /// would hit the last real one on macOS, which lost up to three splats per picture.
     #[test]
     fn the_list_of_splat_numbers_holds_whole_sort_blocks() {
-        use gs::core::BufferWrapper;
         let (device, queue) = match open_gpu() {
             Ok(g) => g,
             Err(ViewError::NoGpu(m)) => return eprintln!("skipped, no GPU: {m}"),
@@ -708,6 +794,52 @@ mod tests {
             let keys = scene.viewer.gaussians_depth_buffer.buffer().size() / 4;
             let numbers = scene.viewer.indirect_indices_buffer.buffer().size();
             assert_eq!(numbers, keys, "{n} splats");
+        }
+    }
+
+    /// The processor sorts on Macs; its picture must be the one the graphics card makes.
+    /// One block only, because a Mac's graphics card stalls on more.
+    #[test]
+    fn sorting_on_the_processor_gives_the_same_picture() {
+        for (yaw_deg, pitch_deg, distance_scale) in
+            [(0.0, 0.0, 1.0), (140.0, 30.0, 1.0), (0.0, 0.0, 0.2)]
+        {
+            let opts = RenderOptions {
+                width: 160,
+                height: 120,
+                yaw_deg,
+                pitch_deg,
+                distance_scale,
+                ..RenderOptions::default()
+            };
+            let (card, processor) = match (
+                render_with(&layers(), &opts, false),
+                render_with(&layers(), &opts, true),
+            ) {
+                (Ok(a), Ok(b)) => (a, b),
+                (Err(ViewError::NoGpu(m)), _) => return eprintln!("skipped, no GPU: {m}"),
+                other => panic!("render failed: {:?} {:?}", other.0.err(), other.1.err()),
+            };
+            assert!(card.covered_fraction() > 0.1);
+            let d = apart(&card, &processor);
+            assert!(
+                d <= 3,
+                "{d} apart at yaw {yaw_deg}, distance {distance_scale}"
+            );
+        }
+    }
+
+    /// Several sort blocks, which stalled on GitHub's Macs.
+    #[test]
+    fn a_scene_of_many_sort_blocks_is_drawn() {
+        let mut big = synthetic(20_000, 0, 5);
+        big.opacities.fill(4.0);
+        for _ in 0..5 {
+            match render(&big, &RenderOptions::default()) {
+                Ok(p) => assert!(p.covered_fraction() > 0.01, "empty picture"),
+                Err(ViewError::NoGpu(m)) => return eprintln!("skipped, no GPU: {m}"),
+                Err(e) => panic!("{e}"),
+            }
         }
     }
 

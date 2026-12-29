@@ -34,6 +34,7 @@ Fixed
 - Negative camera angles work on the command line.
 - The MCP server refused the first message of clients started from Windows PowerShell 5.1 (byte-order mark).
 - On macOS, every picture lost two or three splats and drew others twice.
+- On macOS, scenes of more than 3840 splats could freeze or stay empty. The processor sorts them there now.
 
 Making new splats needs separate programs or a World Labs account, and no full training run has been
 completed yet. Known gaps: `docs/gaps.md`.
