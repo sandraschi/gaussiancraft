@@ -1,0 +1,517 @@
+//! Surface meshes from splats, binary STL and GLB writers, and watertight checks.
+//!
+//! Produces closed, outward-oriented triangle meshes in glTF Y-up (RUB) coordinates.
+//! `voxel_surface` builds a voxel-hull surface from splat positions above an
+//! opacity threshold; `check_watertight` verifies closed oriented 2-manifold
+//! topology (every directed half-edge has an exact opposite); `write_stl_binary`
+//! writes binary STL suitable for 3D-printing slicers.
+
+use std::collections::HashMap;
+
+use splat_formats::{Coords, FormatError, Result, Splats};
+
+use crate::mesh::BoxBounds;
+
+/// Indexed triangle mesh in Y-up coordinates.
+#[derive(Clone, Debug)]
+pub struct TriMesh {
+    pub vertices: Vec<[f32; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+}
+
+/// Topological manifold and watertightness check for a [`TriMesh`].
+#[derive(Clone, Copy, Debug)]
+pub struct MeshCheck {
+    pub watertight: bool,
+    pub boundary_edges: usize,
+    pub non_manifold_edges: usize,
+    pub degenerate_triangles: usize,
+    pub signed_volume: f64,
+}
+
+fn sigmoid(x: f32) -> f32 {
+    1.0 / (1.0 + (-x).exp())
+}
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross64(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot64(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn face_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
+    let ab = sub(b, a);
+    let ac = sub(c, a);
+    let n = cross64(
+        [f64::from(ab[0]), f64::from(ab[1]), f64::from(ab[2])],
+        [f64::from(ac[0]), f64::from(ac[1]), f64::from(ac[2])],
+    );
+    let len = dot64(n, n).sqrt();
+    if len > 1e-12 && len.is_finite() {
+        [
+            (n[0] / len) as f32,
+            (n[1] / len) as f32,
+            (n[2] / len) as f32,
+        ]
+    } else {
+        [0.0, 0.0, 0.0]
+    }
+}
+
+/// Check whether `m` is a closed, outward-oriented 2-manifold (watertight).
+pub fn check_watertight(m: &TriMesh) -> MeshCheck {
+    let mut half_edges: HashMap<(u32, u32), usize> = HashMap::with_capacity(m.triangles.len() * 3);
+    let mut degenerate = 0usize;
+    let mut vol6 = 0.0f64;
+
+    for &[i0, i1, i2] in &m.triangles {
+        if i0 == i1
+            || i1 == i2
+            || i2 == i0
+            || (i0 as usize) >= m.vertices.len()
+            || (i1 as usize) >= m.vertices.len()
+            || (i2 as usize) >= m.vertices.len()
+        {
+            degenerate += 1;
+            continue;
+        }
+        for (u, v) in [(i0, i1), (i1, i2), (i2, i0)] {
+            *half_edges.entry((u, v)).or_insert(0) += 1;
+        }
+        let v0 = m.vertices[i0 as usize];
+        let v1 = m.vertices[i1 as usize];
+        let v2 = m.vertices[i2 as usize];
+        let a = [f64::from(v0[0]), f64::from(v0[1]), f64::from(v0[2])];
+        let b = [f64::from(v1[0]), f64::from(v1[1]), f64::from(v1[2])];
+        let c = [f64::from(v2[0]), f64::from(v2[1]), f64::from(v2[2])];
+        vol6 += dot64(a, cross64(b, c));
+    }
+
+    let mut boundary_edges = 0usize;
+    let mut non_manifold_edges = 0usize;
+    for (&(u, v), &count) in &half_edges {
+        if count > 1 {
+            non_manifold_edges += 1;
+        }
+        let opp = half_edges.get(&(v, u)).copied().unwrap_or(0);
+        if opp == 0 {
+            boundary_edges += 1;
+        } else if opp > 1 {
+            non_manifold_edges += 1;
+        }
+    }
+
+    let watertight = !m.triangles.is_empty()
+        && degenerate == 0
+        && boundary_edges == 0
+        && non_manifold_edges == 0;
+    MeshCheck {
+        watertight,
+        boundary_edges,
+        non_manifold_edges,
+        degenerate_triangles: degenerate,
+        signed_volume: vol6 / 6.0,
+    }
+}
+
+/// Outward-oriented closed box mesh (8 vertices, 12 triangles).
+pub fn box_mesh(bounds: &BoxBounds) -> TriMesh {
+    let min = bounds.min;
+    let max = bounds.max;
+    let vertices = vec![
+        [min[0], min[1], min[2]],
+        [max[0], min[1], min[2]],
+        [max[0], max[1], min[2]],
+        [min[0], max[1], min[2]],
+        [min[0], min[1], max[2]],
+        [max[0], min[1], max[2]],
+        [max[0], max[1], max[2]],
+        [min[0], max[1], max[2]],
+    ];
+    let triangles = vec![
+        [0, 3, 2],
+        [0, 2, 1], // z min
+        [4, 5, 6],
+        [4, 6, 7], // z max
+        [0, 1, 5],
+        [0, 5, 4], // y min
+        [3, 7, 6],
+        [3, 6, 2], // y max
+        [0, 4, 7],
+        [0, 7, 3], // x min
+        [1, 2, 6],
+        [1, 6, 5], // x max
+    ];
+    TriMesh {
+        vertices,
+        triangles,
+    }
+}
+
+/// Build a closed voxel-hull surface mesh from splat positions in Y-up (RUB)
+/// coordinates, keeping splats with `sigmoid(opacity) >= min_opacity`.
+/// `resolution` (8..=128) sets the voxel count along the longest axis; `scale`
+/// multiplies coordinates (e.g. for millimetre export).
+pub fn voxel_surface(
+    splats: &Splats,
+    resolution: u32,
+    min_opacity: f32,
+    scale: f32,
+) -> Result<TriMesh> {
+    if !(8..=128).contains(&resolution) {
+        return Err(FormatError::Invalid(
+            "surface resolution must be in 8..=128".into(),
+        ));
+    }
+    if !(0.0..1.0).contains(&min_opacity) || !min_opacity.is_finite() {
+        return Err(FormatError::Invalid("min_opacity must be in [0, 1)".into()));
+    }
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(FormatError::Invalid(
+            "scale must be a finite positive number".into(),
+        ));
+    }
+
+    let rub = splats.to_coords(Coords::Rub);
+    let mut pts = Vec::new();
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    for i in 0..rub.len() {
+        let p = rub.positions[i];
+        if !p.iter().all(|v| v.is_finite()) || !rub.opacities[i].is_finite() {
+            continue;
+        }
+        if sigmoid(rub.opacities[i]) < min_opacity {
+            continue;
+        }
+        let sp = [p[0] * scale, p[1] * scale, p[2] * scale];
+        for k in 0..3 {
+            min[k] = min[k].min(sp[k]);
+            max[k] = max[k].max(sp[k]);
+        }
+        pts.push(sp);
+    }
+    if pts.is_empty() {
+        return Err(FormatError::Invalid(
+            "no finite splats above min_opacity to build a surface mesh".into(),
+        ));
+    }
+
+    let extent = [
+        (max[0] - min[0]).max(1e-4),
+        (max[1] - min[1]).max(1e-4),
+        (max[2] - min[2]).max(1e-4),
+    ];
+    let longest = extent[0].max(extent[1]).max(extent[2]);
+    let voxel = longest / resolution as f32;
+    let inv = 1.0 / voxel;
+
+    // Padded by 1 empty voxel on all 6 sides so outer boundary faces are always closed.
+    let nx = ((extent[0] * inv).ceil() as usize).clamp(1, resolution as usize) + 2;
+    let ny = ((extent[1] * inv).ceil() as usize).clamp(1, resolution as usize) + 2;
+    let nz = ((extent[2] * inv).ceil() as usize).clamp(1, resolution as usize) + 2;
+    let mut occ = vec![false; nx * ny * nz];
+    let idx = |x: usize, y: usize, z: usize| (z * ny + y) * nx + x;
+
+    for p in &pts {
+        let ix = (((p[0] - min[0]) * inv).floor() as usize).min(nx - 3) + 1;
+        let iy = (((p[1] - min[1]) * inv).floor() as usize).min(ny - 3) + 1;
+        let iz = (((p[2] - min[2]) * inv).floor() as usize).min(nz - 3) + 1;
+        occ[idx(ix, iy, iz)] = true;
+    }
+
+    let origin = [min[0] - voxel, min[1] - voxel, min[2] - voxel];
+    let mut vert_map: HashMap<(u32, u32, u32), u32> = HashMap::new();
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+
+    let mut get_vert = |gx: usize, gy: usize, gz: usize| -> u32 {
+        let key = (gx as u32, gy as u32, gz as u32);
+        if let Some(&id) = vert_map.get(&key) {
+            return id;
+        }
+        let id = vertices.len() as u32;
+        vertices.push([
+            origin[0] + gx as f32 * voxel,
+            origin[1] + gy as f32 * voxel,
+            origin[2] + gz as f32 * voxel,
+        ]);
+        vert_map.insert(key, id);
+        id
+    };
+
+    // Six outward-oriented faces of unit voxel (x, y, z).
+    for z in 1..(nz - 1) {
+        for y in 1..(ny - 1) {
+            for x in 1..(nx - 1) {
+                if !occ[idx(x, y, z)] {
+                    continue;
+                }
+                let faces = [
+                    // -X
+                    (
+                        !occ[idx(x - 1, y, z)],
+                        [(x, y, z), (x, y, z + 1), (x, y + 1, z + 1), (x, y + 1, z)],
+                    ),
+                    // +X
+                    (
+                        !occ[idx(x + 1, y, z)],
+                        [
+                            (x + 1, y, z),
+                            (x + 1, y + 1, z),
+                            (x + 1, y + 1, z + 1),
+                            (x + 1, y, z + 1),
+                        ],
+                    ),
+                    // -Y
+                    (
+                        !occ[idx(x, y - 1, z)],
+                        [(x, y, z), (x + 1, y, z), (x + 1, y, z + 1), (x, y, z + 1)],
+                    ),
+                    // +Y
+                    (
+                        !occ[idx(x, y + 1, z)],
+                        [
+                            (x, y + 1, z),
+                            (x, y + 1, z + 1),
+                            (x + 1, y + 1, z + 1),
+                            (x + 1, y + 1, z),
+                        ],
+                    ),
+                    // -Z
+                    (
+                        !occ[idx(x, y, z - 1)],
+                        [(x, y, z), (x, y + 1, z), (x + 1, y + 1, z), (x + 1, y, z)],
+                    ),
+                    // +Z
+                    (
+                        !occ[idx(x, y, z + 1)],
+                        [
+                            (x, y, z + 1),
+                            (x + 1, y, z + 1),
+                            (x + 1, y + 1, z + 1),
+                            (x, y + 1, z + 1),
+                        ],
+                    ),
+                ];
+                for (emit, corners) in faces {
+                    if !emit {
+                        continue;
+                    }
+                    let c0 = get_vert(corners[0].0, corners[0].1, corners[0].2);
+                    let c1 = get_vert(corners[1].0, corners[1].1, corners[1].2);
+                    let c2 = get_vert(corners[2].0, corners[2].1, corners[2].2);
+                    let c3 = get_vert(corners[3].0, corners[3].1, corners[3].2);
+                    triangles.push([c0, c1, c2]);
+                    triangles.push([c0, c2, c3]);
+                }
+            }
+        }
+    }
+
+    Ok(TriMesh {
+        vertices,
+        triangles,
+    })
+}
+
+/// Write a binary STL file (80-byte header + u32 count + 50 bytes per triangle).
+pub fn write_stl_binary(m: &TriMesh, label: &str) -> Result<Vec<u8>> {
+    let tri_count = u32::try_from(m.triangles.len())
+        .map_err(|_| FormatError::Limit("triangle count exceeds STL limit".into()))?;
+    let mut out = Vec::with_capacity(84 + m.triangles.len() * 50);
+    // Binary STL headers must not start with "solid".
+    let mut header = [b' '; 80];
+    let text = format!("gaussiancraft {label}");
+    let clean: Vec<u8> = text
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_graphic() || b == b' ' {
+                b
+            } else {
+                b'_'
+            }
+        })
+        .take(80)
+        .collect();
+    header[..clean.len()].copy_from_slice(&clean);
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&tri_count.to_le_bytes());
+
+    for &[i0, i1, i2] in &m.triangles {
+        let a = *m
+            .vertices
+            .get(i0 as usize)
+            .ok_or_else(|| FormatError::Invalid("triangle vertex index out of bounds".into()))?;
+        let b = *m
+            .vertices
+            .get(i1 as usize)
+            .ok_or_else(|| FormatError::Invalid("triangle vertex index out of bounds".into()))?;
+        let c = *m
+            .vertices
+            .get(i2 as usize)
+            .ok_or_else(|| FormatError::Invalid("triangle vertex index out of bounds".into()))?;
+        let n = face_normal(a, b, c);
+        for v in [n, a, b, c] {
+            for coord in v {
+                out.extend_from_slice(&coord.to_le_bytes());
+            }
+        }
+        out.extend_from_slice(&0u16.to_le_bytes());
+    }
+    Ok(out)
+}
+
+/// Write any [`TriMesh`] as a binary glTF 2.0 (`.glb`) using u32 indices.
+pub fn write_glb_mesh(m: &TriMesh, name: &str) -> Result<Vec<u8>> {
+    if m.vertices.is_empty() || m.triangles.is_empty() {
+        return Err(FormatError::Invalid("cannot write an empty mesh".into()));
+    }
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    let pos_bytes = m.vertices.len() * 12;
+    let idx_bytes = m.triangles.len() * 12;
+    let mut bin = Vec::with_capacity(pos_bytes + idx_bytes);
+    for v in &m.vertices {
+        for k in 0..3 {
+            min[k] = min[k].min(v[k]);
+            max[k] = max[k].max(v[k]);
+            bin.extend_from_slice(&v[k].to_le_bytes());
+        }
+    }
+    for tri in &m.triangles {
+        for i in tri {
+            bin.extend_from_slice(&i.to_le_bytes());
+        }
+    }
+    let json = format!(
+        concat!(
+            "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"gaussiancraft\"}},",
+            "\"scene\":0,\"scenes\":[{{\"nodes\":[0]}}],\"nodes\":[{{\"mesh\":0}}],",
+            "\"meshes\":[{{\"name\":\"{name}\",\"primitives\":[{{\"attributes\":{{\"POSITION\":0}},\"indices\":1,\"mode\":4}}]}}],",
+            "\"accessors\":[",
+            "{{\"bufferView\":0,\"componentType\":5126,\"count\":{vcount},\"type\":\"VEC3\",\"min\":[{min0:.6},{min1:.6},{min2:.6}],\"max\":[{max0:.6},{max1:.6},{max2:.6}]}},",
+            "{{\"bufferView\":1,\"componentType\":5125,\"count\":{icount},\"type\":\"SCALAR\"}}",
+            "],",
+            "\"bufferViews\":[",
+            "{{\"buffer\":0,\"byteOffset\":0,\"byteLength\":{pos_bytes},\"target\":34962}},",
+            "{{\"buffer\":0,\"byteOffset\":{pos_bytes},\"byteLength\":{idx_bytes},\"target\":34963}}",
+            "],",
+            "\"buffers\":[{{\"byteLength\":{bin_len}}}]}}"
+        ),
+        name = name,
+        vcount = m.vertices.len(),
+        icount = m.triangles.len() * 3,
+        min0 = min[0],
+        min1 = min[1],
+        min2 = min[2],
+        max0 = max[0],
+        max1 = max[1],
+        max2 = max[2],
+        pos_bytes = pos_bytes,
+        idx_bytes = idx_bytes,
+        bin_len = bin.len(),
+    );
+    let mut json_bytes = json.into_bytes();
+    while json_bytes.len() % 4 != 0 {
+        json_bytes.push(b' ');
+    }
+    while bin.len() % 4 != 0 {
+        bin.push(0);
+    }
+    let json_len = u32::try_from(json_bytes.len())
+        .map_err(|_| FormatError::Limit("glb json chunk exceeds 4 GiB".into()))?;
+    let bin_len = u32::try_from(bin.len())
+        .map_err(|_| FormatError::Limit("glb bin chunk exceeds 4 GiB".into()))?;
+    let total = 12u32
+        .checked_add(8)
+        .and_then(|n| n.checked_add(json_len))
+        .and_then(|n| n.checked_add(8))
+        .and_then(|n| n.checked_add(bin_len))
+        .ok_or_else(|| FormatError::Limit("glb length overflow".into()))?;
+    let mut out = Vec::with_capacity(total as usize);
+    out.extend_from_slice(&0x4654_6C67u32.to_le_bytes());
+    out.extend_from_slice(&2u32.to_le_bytes());
+    out.extend_from_slice(&total.to_le_bytes());
+    out.extend_from_slice(&json_len.to_le_bytes());
+    out.extend_from_slice(&0x4E4F_534Au32.to_le_bytes());
+    out.extend_from_slice(&json_bytes);
+    out.extend_from_slice(&bin_len.to_le_bytes());
+    out.extend_from_slice(&0x004E_4942u32.to_le_bytes());
+    out.extend_from_slice(&bin);
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+    use splat_formats::synth::synthetic;
+
+    #[test]
+    fn box_mesh_is_watertight_with_exact_volume() {
+        let b = BoxBounds {
+            min: [0.0, 0.0, 0.0],
+            max: [2.0, 3.0, 4.0],
+            finite: 8,
+        };
+        let m = box_mesh(&b);
+        let check = check_watertight(&m);
+        assert!(check.watertight);
+        assert_eq!(check.boundary_edges, 0);
+        assert_eq!(check.non_manifold_edges, 0);
+        assert!((check.signed_volume - 24.0).abs() < 1e-4);
+
+        let stl = write_stl_binary(&m, "box").unwrap();
+        assert_eq!(stl.len(), 84 + 12 * 50);
+        assert!(!stl.starts_with(b"solid"));
+        assert_eq!(u32::from_le_bytes(stl[80..84].try_into().unwrap()), 12);
+    }
+
+    #[test]
+    fn open_mesh_fails_watertight_check() {
+        let m = TriMesh {
+            vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            triangles: vec![[0, 1, 2]],
+        };
+        let check = check_watertight(&m);
+        assert!(!check.watertight);
+        assert_eq!(check.boundary_edges, 3);
+    }
+
+    #[test]
+    fn voxel_surface_of_solid_cube_is_watertight_and_encodes_stl_and_glb() {
+        let mut s = synthetic(27, 0, 1);
+        s.opacities.fill(4.0);
+        let mut k = 0;
+        for x in 0..3 {
+            for y in 0..3 {
+                for z in 0..3 {
+                    s.positions[k] = [x as f32 * 0.1, y as f32 * 0.1, z as f32 * 0.1];
+                    k += 1;
+                }
+            }
+        }
+        let m = voxel_surface(&s, 16, 0.5, 10.0).unwrap();
+        assert!(!m.triangles.is_empty());
+        let check = check_watertight(&m);
+        assert!(check.watertight, "{check:?}");
+        assert!(check.signed_volume > 0.0);
+
+        let stl = write_stl_binary(&m, "surface").unwrap();
+        assert_eq!(stl.len(), 84 + m.triangles.len() * 50);
+
+        let glb = write_glb_mesh(&m, "surface").unwrap();
+        assert_eq!(&glb[0..4], b"glTF");
+    }
+}

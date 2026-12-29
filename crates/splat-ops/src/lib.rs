@@ -8,9 +8,11 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
+pub mod color;
 pub mod mesh;
 pub mod recolor;
 pub mod sh_rot;
+pub mod surface;
 
 use std::collections::HashMap;
 

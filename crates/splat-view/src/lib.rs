@@ -9,6 +9,8 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
+pub mod path;
+
 use std::fmt;
 use std::io::Cursor;
 use std::sync::mpsc;
@@ -375,39 +377,44 @@ fn open_gpu() -> Result<(wgpu::Device, wgpu::Queue), ViewError> {
     .map_err(|e| ViewError::Gpu(e.to_string()))
 }
 
-pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError> {
+/// Render a sequence of camera views of one splat set, uploading the scene to
+/// the GPU once and reusing the render target and readback buffer.
+pub fn render_sequence(
+    splats: &Splats,
+    opts: &RenderOptions,
+    views: &[View],
+) -> Result<Vec<Image>, ViewError> {
     if splats.is_empty() {
         return Err(ViewError::Input("no splats to render".into()));
+    }
+    if views.is_empty() || views.len() > path::MAX_FRAMES {
+        return Err(ViewError::Input(format!(
+            "sequence must have 1..={} views",
+            path::MAX_FRAMES
+        )));
     }
     if !(16..=4096).contains(&opts.width) || !(16..=4096).contains(&opts.height) {
         return Err(ViewError::Input(
             "width and height must be 16..=4096".into(),
         ));
     }
-    if !(opts.fov_deg > 5.0 && opts.fov_deg < 170.0)
-        || !(opts.distance_scale.is_finite() && opts.distance_scale > 0.0)
-        || !(opts.gaussian_scale.is_finite() && opts.gaussian_scale > 0.0)
-        || !opts.yaw_deg.is_finite()
-        || !opts.pitch_deg.is_finite()
-        || !opts.pan.iter().all(|v| v.is_finite())
-    {
+    if !(opts.gaussian_scale.is_finite() && opts.gaussian_scale > 0.0) {
         return Err(ViewError::Input("camera parameters out of range".into()));
+    }
+    for v in views {
+        if !(v.fov_deg > 5.0 && v.fov_deg < 170.0)
+            || !(v.distance_scale.is_finite() && v.distance_scale > 0.0)
+            || !v.yaw_deg.is_finite()
+            || !v.pitch_deg.is_finite()
+            || !v.pan.iter().all(|c| c.is_finite())
+        {
+            return Err(ViewError::Input("camera parameters out of range".into()));
+        }
     }
     let (device, queue) = open_gpu()?;
 
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let mut scene = LiveScene::new(&device, &queue, format, splats, opts.gaussian_scale)?;
-    scene.set_view(
-        &queue,
-        &View {
-            yaw_deg: opts.yaw_deg,
-            pitch_deg: opts.pitch_deg,
-            fov_deg: opts.fov_deg,
-            distance_scale: opts.distance_scale,
-            pan: opts.pan,
-        },
-        [opts.width, opts.height],
-    );
 
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("target"),
@@ -432,82 +439,102 @@ pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError>
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("render"),
-    });
-    scene.encode_compute(&mut encoder);
-    {
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("gaussiancraft pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(if opts.transparent {
-                        wgpu::Color::TRANSPARENT
-                    } else {
-                        wgpu::Color::BLACK
-                    }),
-                    store: wgpu::StoreOp::Store,
-                },
-                depth_slice: None,
-            })],
-            ..Default::default()
-        });
-        scene.draw(&mut pass);
-    }
-    encoder.copy_texture_to_buffer(
-        texture.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(padded),
-                rows_per_image: Some(opts.height),
-            },
-        },
-        wgpu::Extent3d {
-            width: opts.width,
-            height: opts.height,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(std::iter::once(encoder.finish()));
 
-    let (tx, rx) = mpsc::channel();
-    readback.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .map_err(|e| ViewError::Gpu(format!("poll: {e:?}")))?;
-    rx.recv()
-        .map_err(|e| ViewError::Gpu(e.to_string()))?
-        .map_err(|e| ViewError::Gpu(format!("map: {e:?}")))?;
-    let data = readback
-        .slice(..)
-        .get_mapped_range()
-        .map_err(|e| ViewError::Gpu(format!("map range: {e:?}")))?;
-    let mut rgba = Vec::with_capacity((row_bytes * opts.height) as usize);
-    for row in data.chunks(padded as usize).take(opts.height as usize) {
-        rgba.extend_from_slice(row.get(..row_bytes as usize).unwrap_or(row));
-    }
-    drop(data);
-    readback.unmap();
-    if opts.transparent {
-        // Blending leaves colour times coverage; a PNG wants the plain colour.
-        for p in rgba.as_chunks_mut::<4>().0 {
-            let a = u32::from(p[3]);
-            for c in p[..3].iter_mut().filter(|_| a > 0) {
-                *c = u8::try_from((u32::from(*c) * 255 + a / 2) / a).unwrap_or(255);
+    let mut images = Vec::with_capacity(views.len());
+    for cam in views {
+        scene.set_view(&queue, cam, [opts.width, opts.height]);
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render"),
+        });
+        scene.encode_compute(&mut encoder);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("gaussiancraft pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(if opts.transparent {
+                            wgpu::Color::TRANSPARENT
+                        } else {
+                            wgpu::Color::BLACK
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                ..Default::default()
+            });
+            scene.draw(&mut pass);
+        }
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(opts.height),
+                },
+            },
+            wgpu::Extent3d {
+                width: opts.width,
+                height: opts.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit(std::iter::once(encoder.finish()));
+
+        let (tx, rx) = mpsc::channel();
+        readback.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| ViewError::Gpu(format!("poll: {e:?}")))?;
+        rx.recv()
+            .map_err(|e| ViewError::Gpu(e.to_string()))?
+            .map_err(|e| ViewError::Gpu(format!("map: {e:?}")))?;
+        let data = readback
+            .slice(..)
+            .get_mapped_range()
+            .map_err(|e| ViewError::Gpu(format!("map range: {e:?}")))?;
+        let mut rgba = Vec::with_capacity((row_bytes * opts.height) as usize);
+        for row in data.chunks(padded as usize).take(opts.height as usize) {
+            rgba.extend_from_slice(row.get(..row_bytes as usize).unwrap_or(row));
+        }
+        drop(data);
+        readback.unmap();
+        if opts.transparent {
+            // Blending leaves colour times coverage; a PNG wants the plain colour.
+            for p in rgba.as_chunks_mut::<4>().0 {
+                let a = u32::from(p[3]);
+                for c in p[..3].iter_mut().filter(|_| a > 0) {
+                    *c = u8::try_from((u32::from(*c) * 255 + a / 2) / a).unwrap_or(255);
+                }
             }
         }
+        images.push(Image {
+            width: opts.width,
+            height: opts.height,
+            rgba,
+        });
     }
-    Ok(Image {
-        width: opts.width,
-        height: opts.height,
-        rgba,
-    })
+    Ok(images)
+}
+
+pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError> {
+    let view = View {
+        yaw_deg: opts.yaw_deg,
+        pitch_deg: opts.pitch_deg,
+        fov_deg: opts.fov_deg,
+        distance_scale: opts.distance_scale,
+        pan: opts.pan,
+    };
+    render_sequence(splats, opts, &[view])?
+        .into_iter()
+        .next()
+        .ok_or_else(|| ViewError::Gpu("empty render result".into()))
 }
 
 #[cfg(test)]
