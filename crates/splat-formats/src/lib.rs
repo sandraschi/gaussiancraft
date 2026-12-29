@@ -15,6 +15,7 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
+pub mod compressed_ply;
 pub mod error;
 pub mod model;
 pub mod ply;

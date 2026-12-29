@@ -128,6 +128,9 @@ fn f32_at(row: &[u8], off: usize) -> f32 {
 }
 
 pub fn read(bytes: &[u8]) -> Result<Splats> {
+    if crate::compressed_ply::is_compressed_ply(bytes) {
+        return crate::compressed_ply::read(bytes);
+    }
     let h = parse_header(bytes)?;
     let need = |name: &str| -> Result<usize> {
         h.offsets

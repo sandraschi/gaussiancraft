@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use serde_json::{json, Value};
-use splat_formats::{ply, splat, spz, stats, synth, Splats};
+use splat_formats::{compressed_ply, ply, splat, spz, stats, synth, Splats};
 
 use crate::error::{Error, Result};
 use crate::paths::{resolve, str_arg};
@@ -11,6 +11,7 @@ use crate::paths::{resolve, str_arg};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Format {
     Ply,
+    CompressedPly,
     Spz,
     Splat,
 }
@@ -19,6 +20,7 @@ impl Format {
     fn name(self) -> &'static str {
         match self {
             Format::Ply => "ply",
+            Format::CompressedPly => "compressed.ply",
             Format::Spz => "spz",
             Format::Splat => "splat",
         }
@@ -26,6 +28,14 @@ impl Format {
 }
 
 pub(crate) fn format_of(path: &Path) -> Result<Format> {
+    let lower_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if lower_name.ends_with(".compressed.ply") {
+        return Ok(Format::CompressedPly);
+    }
     match path
         .extension()
         .and_then(|e| e.to_str())
@@ -36,10 +46,10 @@ pub(crate) fn format_of(path: &Path) -> Result<Format> {
         Some("spz") => Ok(Format::Spz),
         Some("splat") => Ok(Format::Splat),
         Some(other) => Err(Error::Unsupported(format!(
-            "file extension '.{other}' (supported: .ply, .spz, .splat)"
+            "file extension '.{other}' (supported: .ply, .compressed.ply, .spz, .splat)"
         ))),
         None => Err(Error::Unsupported(
-            "no file extension (supported: .ply, .spz, .splat)".into(),
+            "no file extension (supported: .ply, .compressed.ply, .spz, .splat)".into(),
         )),
     }
 }
@@ -50,6 +60,7 @@ pub(crate) fn load(path: &Path) -> Result<(Splats, Format, u64)> {
     let size = bytes.len() as u64;
     let s = match fmt {
         Format::Ply => ply::read(&bytes)?,
+        Format::CompressedPly => compressed_ply::read(&bytes)?,
         Format::Spz => spz::read(&bytes)?,
         Format::Splat => splat::read(&bytes)?,
     };
@@ -68,6 +79,7 @@ pub(crate) fn save_with_version(
 ) -> Result<u64> {
     let bytes = match fmt {
         Format::Ply => ply::write(s)?,
+        Format::CompressedPly => compressed_ply::write(s)?,
         Format::Spz => spz::write_version(s, spz_version)?,
         Format::Splat => splat::write(s)?,
     };
@@ -106,7 +118,7 @@ pub fn status() -> Value {
         "name": "gaussiancraft",
         "version": crate::VERSION,
         "ops": crate::OPS,
-        "formats": {"read": ["ply", "spz (v2, v3, v4)", "splat"], "write": ["ply", "spz (v3, v4)", "splat"]},
+        "formats": {"read": ["ply", "compressed.ply", "spz (v2, v3, v4)", "splat"], "write": ["ply", "compressed.ply", "spz (v3, v4)", "splat"]},
         "root": crate::env_var("GAUSSIANCRAFT_ROOT").map(|r| r.to_string_lossy().into_owned()),
         "data_dir": match &data {
             Ok(d) => json!(d.to_string_lossy()),
