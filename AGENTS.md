@@ -215,8 +215,8 @@ Apache-2.0/MIT `spz` crate source as reference only; no code copied.
 - PlayCanvas `splat-transform` 3.10 reads our SPZ but does not apply the RUB to RDF flip
   when writing PLY (y and z come out negated versus ours). We follow the reference spz
   converter. Do not "fix" this to match splat-transform without a new decision.
-- `edit` and `merge` work in RDF. SH rotation is not implemented; transforms that rotate
-  splats with SH degree > 0 return `unsupported` instead of faking it.
+- `edit` and `merge` work in RDF. `transform` rotates real SH bands 1 to 3 (`splat-ops::sh_rot`)
+  using the 3DGS Condon-Shortley basis alongside positions and orientations.
 - PowerShell strips inner double quotes from native args; pass JSON via `@file.json`.
 - Render tests need a GPU; they skip with a stderr note when no adapter exists.
 - Marble spend is real money. `worlds generate` must stay a dry run unless `confirm_spend`

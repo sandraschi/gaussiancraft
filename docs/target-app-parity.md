@@ -20,12 +20,12 @@ measured parity report. `docs/gaps.md` has the detail per area.
 |---|---|---|---|
 | Load | Drag in PLY, compressed PLY, SPZ, `.splat`, `.sog` | PLY, SPZ v2/v3/v4 natively; others via `splat-transform` | partial |
 | Inspect | Splat count, bounds | `inspect`: count, bounds, SH degree, opacity and scale ranges, non-finite count | done |
-| View | Orbit, pan, fly, focus | Orbit, zoom, reset, keyboard orbit | partial |
+| View | Orbit, pan, fly, focus | Orbit, pan (mouse and keyboard), zoom, reset | partial |
 | Select | Brush, lasso, box, sphere selection | none | missing |
-| Clean | Delete selected, delete floaters | Prune by opacity or box | partial |
+| Clean | Delete selected, delete floaters | Prune by opacity, max scale, box, or spatial neighbor-count floaters | partial |
 | Crop | Interactive box | Numeric box | partial |
-| Transform | Gizmo move, rotate, scale | Numeric translate, rotate, uniform scale (no rotation with SH > 0) | partial |
-| Colour | Per-selection colour and opacity adjust | Recolour near-grey splats with a recipe | partial |
+| Transform | Gizmo move, rotate, scale | Numeric translate, rotate (with SH bands 1-3), uniform scale | partial |
+| Colour | Per-selection colour and opacity adjust | Recolour near-grey splats with a recipe; scene-wide opacity scale | partial |
 | Camera path | Keyframes, flythrough render | Single stills only | missing |
 | Merge | Multiple scenes in one document | `merge` 2 to 64 files | done |
 | Export | PLY, compressed PLY, SPZ, viewer HTML | PLY, SPZ; Blender, Unity, Resonite and Overte hand-offs | partial |
@@ -56,7 +56,7 @@ measured parity report. `docs/gaps.md` has the detail per area.
 | Item | Status |
 |---|---|
 | Every panel action reachable by keyboard (egui focus order, Tab) | partial: egui widgets are focusable; not audited window by window |
-| Keyboard camera in the viewport (click or Tab to focus, arrows orbit, +/- zoom, Home resets) | done 2026-12-07 |
+| Keyboard camera in the viewport (click or Tab to focus, arrows orbit, Shift+arrows pan, +/- zoom, Home resets) | done |
 | Numeric entry for transform and crop | done (`edit` steps take numbers; the app uses number fields) |
 | Text contrast 4.5:1, controls 3:1, high-contrast light skins | done for skins (test in `craft-biz-ui`: primary >= 7:1, secondary >= 4.5:1) |
 | Viewport exposes role, name and state | partial (role and label since 2026-12-07; not checked with a screen reader) |

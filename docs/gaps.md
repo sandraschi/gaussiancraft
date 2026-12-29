@@ -21,8 +21,8 @@ only with a separately installed program).
 
 | Area | Status | Detail |
 |---|---|---|
-| Orbit camera | partial | Orbit, zoom, reset. No pan, no fly mode, no focus-on-point. |
-| Keyboard camera | partial | See `docs/target-app-parity.md` section 4; arrow keys, +/- and Home since 2026-12-07. |
+| Orbit camera | partial | Orbit, pan (right/middle/Shift-drag and Shift+arrows), zoom, reset. No fly mode, no focus-on-point. |
+| Keyboard camera | partial | See `docs/target-app-parity.md` section 4; arrows orbit, Shift+arrows pan, +/- zoom and Home resets. |
 | Camera paths | missing | No keyframed camera, no flythrough video. `render` makes one still per call (yaw, pitch, distance). |
 | Viewport vs headless render | done | Eye-checked 2026-12-07 with the same camera: same orientation and colours (`docs/images/app-dark.png` vs `docs/screenshots/plant-front.png`). Not a pixel comparison. |
 | Measurement, grid, axes overlay | missing | |
@@ -33,10 +33,10 @@ only with a separately installed program).
 |---|---|---|
 | Crop | partial | Axis-aligned box by numbers (`edit` step `crop`). No interactive box gizmo, no sphere or plane crop. |
 | Selection | missing | No click, brush, lasso or box selection in the viewport. Every edit applies to the whole scene or a numeric box. |
-| Delete selected / floaters | partial | `prune` by minimum opacity and by box only. No floater detection. |
-| Transform | partial | Translate, uniform scale, rotate about an axis. Rotating a scene with SH degree > 0 returns `unsupported` (SH rotation not implemented). |
+| Delete selected / floaters | partial | `prune` by minimum opacity, max scale, box (`crop`), and spatial neighbor-count floater removal (`floater_radius`, `min_neighbors`). No viewport brush selection. |
+| Transform | done | Translate, uniform scale, rotate about an axis (including real SH band rotation for degrees 1 to 3). |
 | Colour | partial | `recolor` tints near-grey splats with a recipe. No hue, saturation, brightness or exposure controls on arbitrary splats. |
-| Opacity | partial | Prune by threshold only. No opacity scale. |
+| Opacity | done | `prune` by threshold and `opacity` step to scale linear opacity. |
 | SH bands | done | `reduce_sh` to a lower degree. |
 | Merge | done | 2 to 64 files, mixed formats and SH degrees. |
 | Undo | partial | Undo and redo restore the window's path fields and last result. They do not undo a file that an op already wrote; outputs refuse to overwrite unless asked. |
