@@ -452,6 +452,143 @@ pub fn write_glb_mesh(m: &TriMesh, name: &str) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320u32 & mask);
+        }
+    }
+    !crc
+}
+
+/// Minimal uncompressed (STORE) ZIP archive writer for 3MF packages.
+fn write_zip_store(entries: &[(&str, &[u8])]) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    for &(name, data) in entries {
+        let name_bytes = name.as_bytes();
+        let offset = u32::try_from(out.len())
+            .map_err(|_| FormatError::Limit("3mf zip exceeds 4 GiB".into()))?;
+        let size = u32::try_from(data.len())
+            .map_err(|_| FormatError::Limit("3mf entry exceeds 4 GiB".into()))?;
+        let name_len = u16::try_from(name_bytes.len())
+            .map_err(|_| FormatError::Invalid("3mf entry name too long".into()))?;
+        let crc = crc32(data);
+
+        // Local file header
+        out.extend_from_slice(&0x0403_4B50u32.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        out.extend_from_slice(&0u16.to_le_bytes()); // flags
+        out.extend_from_slice(&0u16.to_le_bytes()); // method: STORE
+        out.extend_from_slice(&0u16.to_le_bytes()); // mod time
+        out.extend_from_slice(&0u16.to_le_bytes()); // mod date
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&name_len.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes()); // extra len
+        out.extend_from_slice(name_bytes);
+        out.extend_from_slice(data);
+
+        // Central directory header
+        central.extend_from_slice(&0x0201_4B50u32.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes()); // version made by
+        central.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        central.extend_from_slice(&0u16.to_le_bytes()); // flags
+        central.extend_from_slice(&0u16.to_le_bytes()); // method: STORE
+        central.extend_from_slice(&0u16.to_le_bytes()); // mod time
+        central.extend_from_slice(&0u16.to_le_bytes()); // mod date
+        central.extend_from_slice(&crc.to_le_bytes());
+        central.extend_from_slice(&size.to_le_bytes());
+        central.extend_from_slice(&size.to_le_bytes());
+        central.extend_from_slice(&name_len.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes()); // extra len
+        central.extend_from_slice(&0u16.to_le_bytes()); // comment len
+        central.extend_from_slice(&0u16.to_le_bytes()); // disk start
+        central.extend_from_slice(&0u16.to_le_bytes()); // internal attrs
+        central.extend_from_slice(&0u32.to_le_bytes()); // external attrs
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name_bytes);
+    }
+
+    let cd_offset =
+        u32::try_from(out.len()).map_err(|_| FormatError::Limit("3mf zip exceeds 4 GiB".into()))?;
+    let cd_size = u32::try_from(central.len())
+        .map_err(|_| FormatError::Limit("3mf central directory exceeds 4 GiB".into()))?;
+    let count = u16::try_from(entries.len())
+        .map_err(|_| FormatError::Limit("too many 3mf entries".into()))?;
+    out.extend_from_slice(&central);
+
+    // End of central directory record
+    out.extend_from_slice(&0x0605_4B50u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // disk
+    out.extend_from_slice(&0u16.to_le_bytes()); // cd disk
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&cd_size.to_le_bytes());
+    out.extend_from_slice(&cd_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // comment len
+    Ok(out)
+}
+
+/// Write a [`TriMesh`] as a 3D Manufacturing Format (`.3mf`) package in millimetres.
+pub fn write_3mf(m: &TriMesh) -> Result<Vec<u8>> {
+    if m.vertices.is_empty() || m.triangles.is_empty() {
+        return Err(FormatError::Invalid("cannot write an empty mesh".into()));
+    }
+    const CONTENT_TYPES: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>
+</Types>
+"#;
+    const RELS: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>
+</Relationships>
+"#;
+    let mut model = String::with_capacity(512 + m.vertices.len() * 48 + m.triangles.len() * 40);
+    model.push_str(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n\
+           <metadata name=\"Application\">GaussianCraft</metadata>\n\
+           <resources>\n\
+             <object id=\"1\" type=\"model\">\n\
+               <mesh>\n\
+                 <vertices>\n",
+    );
+    for v in &m.vertices {
+        model.push_str(&format!(
+            "          <vertex x=\"{:.6}\" y=\"{:.6}\" z=\"{:.6}\"/>\n",
+            v[0], v[1], v[2]
+        ));
+    }
+    model.push_str("        </vertices>\n        <triangles>\n");
+    for &[a, b, c] in &m.triangles {
+        model.push_str(&format!(
+            "          <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>\n"
+        ));
+    }
+    model.push_str(
+        "        </triangles>\n\
+               </mesh>\n\
+             </object>\n\
+           </resources>\n\
+           <build>\n\
+             <item objectid=\"1\"/>\n\
+           </build>\n\
+         </model>\n",
+    );
+    write_zip_store(&[
+        ("[Content_Types].xml", CONTENT_TYPES),
+        ("_rels/.rels", RELS),
+        ("3D/3dmodel.model", model.as_bytes()),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -513,5 +650,12 @@ mod tests {
 
         let glb = write_glb_mesh(&m, "surface").unwrap();
         assert_eq!(&glb[0..4], b"glTF");
+
+        let mf = write_3mf(&m).unwrap();
+        assert_eq!(&mf[0..4], b"PK\x03\x04");
+        let text = String::from_utf8_lossy(&mf);
+        assert!(text.contains("3D/3dmodel.model"));
+        assert!(text.contains("unit=\"millimeter\""));
+        assert!(text.contains("<triangle v1="));
     }
 }

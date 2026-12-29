@@ -255,12 +255,12 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_mesh",
-            "description": "Write a GLB or binary STL mesh from a splat file in Y-up coordinates, with a watertight/manifold check. mode='box' (default) writes a bounding-box collider; mode='surface' writes a closed voxel-hull surface mesh from splats above min_opacity. Generated locally, not Marble's downloaded collider.",
+            "description": "Write a GLB, binary STL or 3MF mesh from a splat file in Y-up coordinates, with a watertight/manifold check. mode='box' (default) writes a bounding-box collider; mode='surface' writes a closed voxel-hull surface mesh from splats above min_opacity. Generated locally, not Marble's downloaded collider.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "input": {"type": "string"},
-                    "output": {"type": "string", "description": "Must end in .glb or .stl"},
+                    "output": {"type": "string", "description": "Must end in .glb, .stl or .3mf"},
                     "mode": {"type": "string", "enum": ["box", "surface"], "default": "box"},
                     "resolution": {"type": "integer", "minimum": 8, "maximum": 128, "default": 32, "description": "Voxel resolution along the longest axis (surface mode)"},
                     "min_opacity": {"type": "number", "default": 0.1, "description": "Minimum linear opacity 0..1 for surface mode"},

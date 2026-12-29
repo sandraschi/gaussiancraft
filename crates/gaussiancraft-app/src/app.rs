@@ -833,7 +833,24 @@ impl SplatApp {
         });
         let step = 5.0;
         let pan_step = 0.05;
-        let (shift, left, right, up, down, zoom_in, zoom_out, home) = ui.input(|i| {
+        let fly_step = 0.12;
+        let (
+            shift,
+            left,
+            right,
+            up,
+            down,
+            zoom_in,
+            zoom_out,
+            home,
+            key_w,
+            key_s,
+            key_a,
+            key_d,
+            key_e,
+            key_q,
+        ) = ui.input(|i| {
+            let no_cmd = !i.modifiers.command && !i.modifiers.ctrl && !i.modifiers.alt;
             (
                 i.modifiers.shift,
                 i.key_pressed(egui::Key::ArrowLeft),
@@ -843,6 +860,12 @@ impl SplatApp {
                 i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals),
                 i.key_pressed(egui::Key::Minus),
                 i.key_pressed(egui::Key::Home),
+                no_cmd && i.key_pressed(egui::Key::W),
+                no_cmd && i.key_pressed(egui::Key::S),
+                no_cmd && i.key_pressed(egui::Key::A),
+                no_cmd && i.key_pressed(egui::Key::D),
+                no_cmd && i.key_pressed(egui::Key::E),
+                no_cmd && i.key_pressed(egui::Key::Q),
             )
         });
         if shift {
@@ -872,6 +895,13 @@ impl SplatApp {
                 self.view.pitch_deg = (self.view.pitch_deg - step).clamp(-89.0, 89.0);
             }
         }
+        let fwd = (if key_w { 1.0 } else { 0.0 }) - (if key_s { 1.0 } else { 0.0 });
+        let strafe = (if key_d { 1.0 } else { 0.0 }) - (if key_a { 1.0 } else { 0.0 });
+        let rise = (if key_e { 1.0 } else { 0.0 }) - (if key_q { 1.0 } else { 0.0 });
+        if fwd != 0.0 || strafe != 0.0 || rise != 0.0 {
+            self.view
+                .fly_step(fwd * fly_step, strafe * fly_step, rise * fly_step);
+        }
         if zoom_in {
             self.view.distance_scale = (self.view.distance_scale / 1.15).clamp(0.05, 20.0);
         }
@@ -894,8 +924,10 @@ impl SplatApp {
                 loaded,
                 format!("Splat viewport, {state}"),
             );
-            info.hint_text =
-                Some("Arrows orbit, Shift+arrows pan, plus and minus zoom, Home resets".into());
+            info.hint_text = Some(
+                "Arrows orbit, Shift+arrows pan, WASD/QE fly, plus and minus zoom, Home resets"
+                    .into(),
+            );
             info
         });
         if resp.has_focus() {

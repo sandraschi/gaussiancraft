@@ -189,6 +189,30 @@ impl View {
             self.pan = next.to_array();
         }
     }
+
+    /// Fly-mode translation along the camera's forward, right, and world-up axes,
+    /// in scene-radius fractions scaled by `distance_scale`.
+    pub fn fly_step(&mut self, forward_frac: f32, right_frac: f32, up_frac: f32) {
+        if !(forward_frac.is_finite() && right_frac.is_finite() && up_frac.is_finite()) {
+            return;
+        }
+        let scale = if self.distance_scale.is_finite() && self.distance_scale > 0.0 {
+            self.distance_scale
+        } else {
+            1.0
+        };
+        let mut camera = gs::Camera::new(0.1..10.0, self.fov_deg.clamp(10.0, 150.0).to_radians());
+        camera.yaw_by(self.yaw_deg.to_radians());
+        camera.pitch_by(self.pitch_deg.to_radians());
+        let delta = (camera.get_forward() * forward_frac
+            + camera.get_right() * right_frac
+            + Vec3::Y * up_frac)
+            * scale;
+        let next = Vec3::from_array(self.pan) + delta;
+        if next.is_finite() {
+            self.pan = next.to_array();
+        }
+    }
 }
 
 /// Splats the graphics card sorts at a time (`HISTO_BLOCK_KVS` in `wgpu-3dgs-viewer`).
@@ -602,6 +626,16 @@ mod tests {
         b.pan_screen(0.25, -0.15);
         let vb = Vec3::from_array(b.pan);
         assert!((vb.length() - 2.0 * va.length()).abs() < 1e-4);
+    }
+
+    #[test]
+    fn fly_step_moves_along_forward_right_and_up() {
+        let mut v = View::default();
+        v.fly_step(0.5, 0.0, 0.0);
+        // Default yaw=0, pitch=0 looks along +Z.
+        assert!((v.pan[2] - 0.5).abs() < 1e-5);
+        v.fly_step(0.0, 0.0, 0.25);
+        assert!((v.pan[1] - 0.25).abs() < 1e-5);
     }
 
     #[test]

@@ -27,9 +27,10 @@ pub fn mesh_op(args: &Value) -> Result<Value> {
     let fmt = match ext.as_deref() {
         Some("glb") => "glb",
         Some("stl") => "stl",
+        Some("3mf") => "3mf",
         _ => {
             return Err(Error::Unsupported(
-                "mesh output must be a .glb or .stl file".into(),
+                "mesh output must be a .glb, .stl or .3mf file".into(),
             ))
         }
     };
@@ -98,6 +99,8 @@ pub fn mesh_op(args: &Value) -> Result<Value> {
     let b = mesh::bounds(&tri_mesh.vertices)?;
     let bytes = if fmt == "stl" {
         surface::write_stl_binary(&tri_mesh, &mode)?
+    } else if fmt == "3mf" {
+        surface::write_3mf(&tri_mesh)?
     } else if mode == "box" {
         mesh::box_glb(&b)?.bytes
     } else {
@@ -538,5 +541,20 @@ mod tests {
             stl.len(),
             84 + r["triangles"].as_u64().unwrap() as usize * 50
         );
+
+        let out_3mf = d.path().join("scene.3mf");
+        let r3 = dispatch(
+            "mesh",
+            &json!({
+                "input": src.to_string_lossy(),
+                "output": out_3mf.to_string_lossy(),
+                "mode": "surface",
+                "resolution": 12
+            }),
+        )
+        .unwrap();
+        assert_eq!(r3["format"], "3mf");
+        let mf = std::fs::read(&out_3mf).unwrap();
+        assert_eq!(&mf[0..4], b"PK\x03\x04");
     }
 }
