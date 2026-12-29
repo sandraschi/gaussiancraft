@@ -14,15 +14,15 @@ only with a separately installed program).
 | SPZ | partial | Versions 2, 3 and 4 read; version 3 written by default, version 4 (zstd) via spz_version 4. SH degree 4 returns `unsupported`. v1 goes through splat-transform. |
 | `.splat` | done | Own reader and writer since 0.5.0 (2026-12-26). |
 | `.ksplat`, `.sog`, splat GLB | external | Converted through PlayCanvas `splat-transform`, not by our own codec. Downloaded only after a yes. |
-| Compressed PLY (quantised chunks) | missing | Not recognised; falls through to the PLY reader's property check. |
+| Compressed PLY (quantised chunks) | done | Native `.compressed.ply` reader and writer (auto-detected by `ply::read`, written for `.compressed.ply` output; supports 12/18-float chunks and SH bands 0 to 3). |
 | Very large scenes | partial | The viewport uses the adapter's real limits. No level of detail or streaming: a scene that does not fit in GPU memory fails to load. |
 
 ## Viewing
 
 | Area | Status | Detail |
 |---|---|---|
-| Orbit camera | partial | Orbit, pan (right/middle/Shift-drag and Shift+arrows), zoom, reset. No fly mode, no focus-on-point. |
-| Keyboard camera | partial | See `docs/target-app-parity.md` section 4; arrows orbit, Shift+arrows pan, +/- zoom and Home resets. |
+| Orbit camera | partial | Orbit, pan (right/middle/Shift-drag and Shift+arrows), fly (WASD/QE in viewport), zoom, reset. No focus-on-point. |
+| Keyboard camera | done | See `docs/target-app-parity.md` section 4; arrows orbit, Shift+arrows pan, WASD/QE fly, +/- zoom and Home resets. |
 | Camera paths | partial | `render` supports turntable sweeps (`frames`, `sweep_deg`) and keyframed camera paths (`keyframes`, `frames`) as numbered PNG sequences uploaded once to the GPU. No timeline editor or built-in MP4 muxer yet. |
 | Viewport vs headless render | done | Eye-checked 2026-12-07 with the same camera: same orientation and colours (`docs/images/app-dark.png` vs `docs/screenshots/plant-front.png`). Not a pixel comparison. |
 | Measurement, grid, axes overlay | missing | |
@@ -79,7 +79,7 @@ To be filled later; no particular model is needed for this work.
 | Area | Status | Detail |
 |---|---|---|
 | Surface mesh from a trained splat | partial | `mesh` supports `mode="box"` (bounding box collider) and `mode="surface"` (voxel-hull surface mesh from splats above `min_opacity`, 8 to 128 resolution). No smooth marching-cubes or Poisson reconstruction yet. |
-| Printable output (STL, 3MF) | partial | `mesh` writes binary `.glb` and binary `.stl` (with optional `scale` factor). No 3MF export yet. |
+| Printable output (STL, 3MF) | done | `mesh` writes binary `.glb`, binary `.stl` and `.3mf` packages (with optional `scale` factor). |
 | Watertight check and repair | partial | `mesh` runs an oriented 2-manifold half-edge check and reports `watertight`, `boundary_edges`, `non_manifold_edges` and `signed_volume`. No automated hole-filling repair yet. |
 | Real-world scale | missing | Nothing sets or records absolute size. A mesh from photos has no millimetres unless a ruler or marker in the shot is used to scale it, or the person types one known dimension. |
 | Measured versus generated meshes | missing | `trellis` makes a textured GLB from one photo, so the sides the photo did not show are invented by the model. Good for a look-alike, wrong for a part that has to fit. Nothing in the output or its metadata says which kind a mesh is. |

@@ -18,9 +18,9 @@ measured parity report. `docs/gaps.md` has the detail per area.
 
 | Step | Target workflow | GaussianCraft | Status |
 |---|---|---|---|
-| Load | Drag in PLY, compressed PLY, SPZ, `.splat`, `.sog` | PLY, SPZ v2/v3/v4 natively; others via `splat-transform` | partial |
+| Load | Drag in PLY, compressed PLY, SPZ, `.splat`, `.sog` | PLY, `.compressed.ply`, SPZ v2/v3/v4, `.splat` natively; `.sog`/`.ksplat`/GLB via `splat-transform` | partial |
 | Inspect | Splat count, bounds | `inspect`: count, bounds, SH degree, opacity and scale ranges, non-finite count | done |
-| View | Orbit, pan, fly, focus | Orbit, pan (mouse and keyboard), zoom, reset | partial |
+| View | Orbit, pan, fly, focus | Orbit, pan, fly (WASD/QE), zoom, reset | partial |
 | Select | Brush, lasso, box, sphere selection | none | missing |
 | Clean | Delete selected, delete floaters | Prune by opacity, max scale, box, or spatial neighbor-count floaters | partial |
 | Crop | Interactive box | Numeric box | partial |
@@ -28,7 +28,7 @@ measured parity report. `docs/gaps.md` has the detail per area.
 | Colour | Per-selection colour and opacity adjust | Recolour near-grey splats with a recipe; scene-wide exposure, brightness, contrast, saturation, hue and opacity scale | partial |
 | Camera path | Keyframes, flythrough render | Turntable and keyframed PNG sequences (`render` with `frames`/`keyframes`) | partial |
 | Merge | Multiple scenes in one document | `merge` 2 to 64 files | done |
-| Export | PLY, compressed PLY, SPZ, viewer HTML | PLY, SPZ; Blender, Unity, Resonite and Overte hand-offs | partial |
+| Export | PLY, compressed PLY, SPZ, viewer HTML | PLY, `.compressed.ply`, SPZ, `.splat`; GLB/STL/3MF meshes; Blender, Unity, Resonite and Overte hand-offs | partial |
 | Undo | Full edit history | Path fields and last result only | partial |
 
 ## 2. Beyond the target
@@ -48,7 +48,7 @@ measured parity report. `docs/gaps.md` has the detail per area.
 | SPZ v2, v3, v4 | yes | v3 (default), v4 | own codec |
 | SPZ v1 | via tool | via tool | `splat-transform` |
 | `.splat`, `.ksplat`, `.sog`, splat GLB | via tool | via tool | `splat-transform` |
-| Compressed PLY | no | no | - |
+| Compressed PLY | yes | yes | own codec |
 | glTF/GLB mesh (collider) | yes (export) | yes | `gltf` crate |
 
 ## 4. Keyboard and accessibility (RFC-0014, Craft rule 21)
@@ -56,7 +56,7 @@ measured parity report. `docs/gaps.md` has the detail per area.
 | Item | Status |
 |---|---|
 | Every panel action reachable by keyboard (egui focus order, Tab) | partial: egui widgets are focusable; not audited window by window |
-| Keyboard camera in the viewport (click or Tab to focus, arrows orbit, Shift+arrows pan, +/- zoom, Home resets) | done |
+| Keyboard camera in the viewport (click or Tab to focus, arrows orbit, Shift+arrows pan, WASD/QE fly, +/- zoom, Home resets) | done |
 | Numeric entry for transform and crop | done (`edit` steps take numbers; the app uses number fields) |
 | Text contrast 4.5:1, controls 3:1, high-contrast light skins | done for skins (test in `craft-biz-ui`: primary >= 7:1, secondary >= 4.5:1) |
 | Viewport exposes role, name and state | partial (role and label since 2026-12-07; not checked with a screen reader) |
