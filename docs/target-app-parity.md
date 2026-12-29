@@ -25,8 +25,8 @@ measured parity report. `docs/gaps.md` has the detail per area.
 | Clean | Delete selected, delete floaters | Prune by opacity, max scale, box, or spatial neighbor-count floaters | partial |
 | Crop | Interactive box | Numeric box | partial |
 | Transform | Gizmo move, rotate, scale | Numeric translate, rotate (with SH bands 1-3), uniform scale | partial |
-| Colour | Per-selection colour and opacity adjust | Recolour near-grey splats with a recipe; scene-wide opacity scale | partial |
-| Camera path | Keyframes, flythrough render | Single stills only | missing |
+| Colour | Per-selection colour and opacity adjust | Recolour near-grey splats with a recipe; scene-wide exposure, brightness, contrast, saturation, hue and opacity scale | partial |
+| Camera path | Keyframes, flythrough render | Turntable and keyframed PNG sequences (`render` with `frames`/`keyframes`) | partial |
 | Merge | Multiple scenes in one document | `merge` 2 to 64 files | done |
 | Export | PLY, compressed PLY, SPZ, viewer HTML | PLY, SPZ; Blender, Unity, Resonite and Overte hand-offs | partial |
 | Undo | Full edit history | Path fields and last result only | partial |

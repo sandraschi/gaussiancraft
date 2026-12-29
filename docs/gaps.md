@@ -23,7 +23,7 @@ only with a separately installed program).
 |---|---|---|
 | Orbit camera | partial | Orbit, pan (right/middle/Shift-drag and Shift+arrows), zoom, reset. No fly mode, no focus-on-point. |
 | Keyboard camera | partial | See `docs/target-app-parity.md` section 4; arrows orbit, Shift+arrows pan, +/- zoom and Home resets. |
-| Camera paths | missing | No keyframed camera, no flythrough video. `render` makes one still per call (yaw, pitch, distance). |
+| Camera paths | partial | `render` supports turntable sweeps (`frames`, `sweep_deg`) and keyframed camera paths (`keyframes`, `frames`) as numbered PNG sequences uploaded once to the GPU. No timeline editor or built-in MP4 muxer yet. |
 | Viewport vs headless render | done | Eye-checked 2026-12-07 with the same camera: same orientation and colours (`docs/images/app-dark.png` vs `docs/screenshots/plant-front.png`). Not a pixel comparison. |
 | Measurement, grid, axes overlay | missing | |
 
@@ -35,7 +35,7 @@ only with a separately installed program).
 | Selection | missing | No click, brush, lasso or box selection in the viewport. Every edit applies to the whole scene or a numeric box. |
 | Delete selected / floaters | partial | `prune` by minimum opacity, max scale, box (`crop`), and spatial neighbor-count floater removal (`floater_radius`, `min_neighbors`). No viewport brush selection. |
 | Transform | done | Translate, uniform scale, rotate about an axis (including real SH band rotation for degrees 1 to 3). |
-| Colour | partial | `recolor` tints near-grey splats with a recipe. No hue, saturation, brightness or exposure controls on arbitrary splats. |
+| Colour | partial | `recolor` tints near-grey splats with a recipe; `color` edit step adjusts exposure, brightness, contrast, saturation and hue across all splats. No per-selection colour adjust. |
 | Opacity | done | `prune` by threshold and `opacity` step to scale linear opacity. |
 | SH bands | done | `reduce_sh` to a lower degree. |
 | Merge | done | 2 to 64 files, mixed formats and SH degrees. |
@@ -78,9 +78,9 @@ To be filled later; no particular model is needed for this work.
 
 | Area | Status | Detail |
 |---|---|---|
-| Surface mesh from a trained splat | missing | `mesh` writes a box collider from the splat's positions: a bounding box, not a surface. A splat trained from turntable photos has seen every side, but nothing turns it into a surface. This is the main gap. |
-| Printable output (STL, 3MF) | missing | Mesh output is GLB only. No STL or 3MF export, and no GLB to STL conversion. |
-| Watertight check and repair | missing | Nothing checks that a mesh is closed and manifold (no holes, no flipped faces) before it goes to a slicer. |
+| Surface mesh from a trained splat | partial | `mesh` supports `mode="box"` (bounding box collider) and `mode="surface"` (voxel-hull surface mesh from splats above `min_opacity`, 8 to 128 resolution). No smooth marching-cubes or Poisson reconstruction yet. |
+| Printable output (STL, 3MF) | partial | `mesh` writes binary `.glb` and binary `.stl` (with optional `scale` factor). No 3MF export yet. |
+| Watertight check and repair | partial | `mesh` runs an oriented 2-manifold half-edge check and reports `watertight`, `boundary_edges`, `non_manifold_edges` and `signed_volume`. No automated hole-filling repair yet. |
 | Real-world scale | missing | Nothing sets or records absolute size. A mesh from photos has no millimetres unless a ruler or marker in the shot is used to scale it, or the person types one known dimension. |
 | Measured versus generated meshes | missing | `trellis` makes a textured GLB from one photo, so the sides the photo did not show are invented by the model. Good for a look-alike, wrong for a part that has to fit. Nothing in the output or its metadata says which kind a mesh is. |
 | World Labs collider mesh | partial | `fetch` downloads Marble's collider. It is coarse, made for collision, and comes from a generated scene, not an object scan. Not a route to a printable part. |
