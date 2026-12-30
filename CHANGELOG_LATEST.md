@@ -13,6 +13,13 @@ New
 - Pictures with a transparent background (`render --transparent`).
 - `.splat` files are read and written by our own code.
 - App icon.
+- Move the view (Shift+drag, right or middle drag) and fly through a scene (click it, then W A S D, Q E).
+- Edit steps for colour (exposure, brightness, contrast, saturation, hue), for opacity and for lone floaters.
+- Scenes with view-dependent colour can be turned; that colour turns with them.
+- Picture sequences, as numbered PNG files: a turntable or a camera path (`render --frames`, `--keyframes`).
+- Compressed PLY (`.compressed.ply`) is read and written.
+- Meshes as STL and 3MF, and a rough closed surface made of small cubes (`mesh --mode surface`). It is no
+  smooth surface, may hold loose parts, and has not been tried on a real printer.
 
 Changed
 
@@ -33,6 +40,7 @@ Fixed
 - The toolbar was cut off in the default window.
 - Negative camera angles work on the command line.
 - The MCP server refused the first message of clients started from Windows PowerShell 5.1 (byte-order mark).
+- Libraries with known security faults were updated (the small web server and, on Linux, the desktop messaging).
 - On macOS, every picture lost two or three splats and drew others twice.
 - On macOS, scenes of more than 3840 splats could freeze or stay empty. The processor sorts them there now.
 

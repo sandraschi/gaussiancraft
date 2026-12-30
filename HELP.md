@@ -41,7 +41,7 @@ The same topics open inside the app with F1 or Help > Help Topics.
 
 - **World Labs Marble Spend Cap**: `worlds` `generate` is a dry run unless `confirm_spend: true`. Confirmed submits are logged to `marble-ledger.jsonl` and capped by `GAUSSIANCRAFT_MARBLE_CAP` (default `4500` credits).
 - **Secret Isolation (`craft-secrets`)**: API keys come from `WORLDLABS_API_KEY` or Windows Credential Manager (`gaussiancraft-cli secret set worlds`). No MCP tool can read or write secrets.
-- **SH Rotation Guard**: Rotating splats with SH degree > 0 is explicitly refused until you run `reduce_sh` to degree 0 first.
+- **Turning a splat**: view-dependent colour (SH degree 1 to 3) turns along with the scene.
 - **Path Confinement**: Set `GAUSSIANCRAFT_ROOT` to restrict all file reads/writes beneath one directory. An agent (MCP) always gets one folder to read and one to write, and links out of them are refused.
 - **No Silent Download**: `.sog`, `.ksplat` and splat `.glb` need the separate program splat-transform. It is downloaded only after your yes in the window or with `--allow-download`.
 - **No Overwrite by Default**: `convert` writes atomically and refuses to overwrite unless explicitly requested.
@@ -54,14 +54,15 @@ The same topics open inside the app with F1 or Help > Help Topics.
 
 ## 4. Functions
 
-- **Formats**: read and write binary PLY (SH degree 0-3) and SPLAT; read SPZ v2, v3 and v4, write v3 (v4 on
+- **Formats**: read and write binary PLY (SH degree 0-3), compressed PLY and SPLAT; read SPZ v2, v3 and v4, write v3 (v4 on
   request).
 - **Inspect and convert** splats, atomically and without overwriting.
-- **Edit**: crop, prune, transform, reduce SH degree; **merge** 2-64 files.
-- **Render** stills headless, black or transparent background, and a live 3D viewport in the window.
+- **Edit**: crop, prune (also lone floaters), opacity, colour, transform, reduce SH degree; **merge** 2-64 files.
+- **Render** stills and numbered picture sequences (turntable or camera path) headless, black or transparent
+  background, and a live 3D viewport in the window.
 - **Train** from video: a planned and supervised ffmpeg, COLMAP and Brush run.
 - **World Labs Marble**: generate worlds behind a spend cap and a ledger.
-- **Studio**: collision mesh, recolor of grey splats, exports and VR hand-offs.
+- **Studio**: box collider and rough surface mesh (GLB, STL, 3MF), recolor of grey splats, exports and VR hand-offs.
 - **Work Board** and **library** of your splats.
 
 ## 5. Usage (GUI, CLI & MCP)
@@ -88,7 +89,7 @@ gaussiancraft-cli engines
 
 - Run `engines` first; it shows which external tools were found without running any.
 - Plan a training run before you start it; the plan shows each step.
-- Reduce SH to degree 0 before you rotate a splat.
+- Shift+drag moves the view; click the viewport, then W A S D and Q E fly.
 - Set `GAUSSIANCRAFT_TOOLS` when brush, colmap and ffmpeg live outside `PATH`.
 - SPZ is much smaller than PLY for sharing.
 

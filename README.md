@@ -48,6 +48,7 @@ nothing else is claimed:
 
 - Read and write binary PLY (3DGS layout, SH degree 0 to 3).
 - Read SPZ v2, v3 and v4, write SPZ v3 (default) or v4 (zstd, via spz_version 4). SH degree 4 returns a clear unsupported error.
+- Read and write compressed PLY (`.compressed.ply`, about a quarter of the size, lossy).
 - Read and write `.splat` (the 32-byte web format, degree 0) with our own code.
 - `inspect`: count, bounding box, SH degree, opacity and scale stats, non-finite count.
 - `convert`: between PLY, SPZ and SPLAT, atomic write, no overwrite unless asked. It warns when the
@@ -57,12 +58,13 @@ nothing else is claimed:
 - `engine_status`: honest up/down for brush, ns-train, colmap, ffmpeg, splat-transform, bunx.
   Looks at env overrides, PATH and the tools dir; nothing is executed or version-checked.
 - `edit`: ordered step pipeline: `crop` (box, optional invert), `prune` (min opacity, max scale,
-  non-finite), `transform` (translate, uniform scale, axis-angle rotation), `reduce_sh`.
+  non-finite, lone floaters), `opacity`, `color` (exposure, brightness, contrast, saturation, hue),
+  `transform` (translate, uniform scale, axis-angle rotation; view-dependent colour turns too), `reduce_sh`.
   A misspelt key and a step that leaves nothing are errors.
-  Edits run in RDF. Rotating splats that carry SH degree > 0 is refused, because SH rotation
-  is not built; run `reduce_sh` to degree 0 first.
+  Edits run in RDF.
 - `merge`: 2 to 64 files, mixed PLY/SPZ, frames unified, SH reduced to the lowest degree.
-- `render`: headless GPU PNG still (wgpu-3dgs-viewer, auto-framed orbit camera, black or
+- `render`: headless GPU PNG still, or a numbered sequence (`--frames` for a turntable,
+  `--keyframes` for a camera path; no video file) (wgpu-3dgs-viewer, auto-framed orbit camera, black or
   transparent background). Reports `unsupported` when no GPU adapter exists. On 2026-11-14 this drew
   Marcel Padilla's houseplant capture (CC-BY-4.0, 113,648 splats) to
   `docs/screenshots/plant-front.png`. That file is a published capture rendered here, not a
@@ -79,7 +81,9 @@ nothing else is claimed:
   untested against the real service.
 - `train`: video, image folder or COLMAP dataset to splat (absorbs splatmaker-mcp). Actions
   `plan` (dry run, shows every stage), `start`, `status`, `log`, `cancel`, `list`. Details below.
-- `mesh`: GLB box collider from the finite positions in the file. Marble's downloaded
+- `mesh`: a box collider, or with `--mode surface` a rough closed mesh of small cubes (no smooth
+  surface), as GLB, STL or 3MF. For 3D printing set `--scale` (one unit is one millimetre) and turn
+  the model, its Y points up. Not tried on a real printer. Marble's downloaded
   collider is a separate fetch asset.
 - `recolor`: tints near-grey splats with `pastoral`, `cyberpunk`, or `ova` and writes a
   texturecraft bridge JSON beside the output. Saturated splats are unchanged.
@@ -88,7 +92,7 @@ nothing else is claimed:
 - Desktop app: open and save with the system dialogs or drop files on the window, drag to orbit,
   wheel to zoom, double-click to reset. Large files load in the background. It draws through an egui-wgpu paint callback using the same
   `LiveScene` code as the headless `render`. Its pictures were
-  checked by eye; there is no pan or fly camera yet.
+  checked by eye. Shift+drag pans, W A S D and Q E fly once the viewport is clicked.
 - MCP stdio server and CLI over one dispatch bus; egui host with `--smoke`.
 
 Spend guard for `worlds`: `generate` is a dry run unless `confirm_spend` is true. Each
@@ -130,10 +134,10 @@ Where the tools are found (first hit wins): env override `GAUSSIANCRAFT_BRUSH`, 
 `tools` beside the program; `<tool>/bin` then `<tool>`), which can also be set in Settings.
 `GAUSSIANCRAFT_CLI` overrides the supervisor binary.
 
-`mesh` writes a GLB box collider from the finite positions in a splat file. `recolor`
+`mesh` writes a box or surface mesh from the positions in a splat file. `recolor`
 tints near-grey splats with `pastoral`, `cyberpunk`, or `ova` and writes a texturecraft
 bridge JSON beside the output. `recipe info|convert|collider|recolor` are the offline
-democraft runs. SH rotation is still not built. See the plan below.
+democraft runs. See the plan below.
 
 ## Use
 
@@ -147,6 +151,8 @@ cargo run -p gaussiancraft-mcp -- merge --inputs a.ply b.spz --output m.ply
 cargo run -p gaussiancraft-mcp -- render --input a.ply --output a.png --yaw-deg 30
 cargo run -p gaussiancraft-mcp -- worlds --args "@dry.json"   # {"action":"generate","prompt":"...","...":"..."} is a dry run
 cargo run -p gaussiancraft-mcp -- mesh --input a.ply --output a.glb
+cargo run -p gaussiancraft-mcp -- mesh --input a.ply --output a.stl --mode surface --resolution 64 --scale 10
+cargo run -p gaussiancraft-mcp -- render --input a.ply --output turn --frames 36
 cargo run -p gaussiancraft-mcp -- recolor --input a.ply --output tinted.ply --recipe pastoral
 cargo run -p gaussiancraft-mcp -- recipe collider --out ./out
 cargo run -p gaussiancraft-mcp -- train --args "@plan.json"   # {"action":"plan","video":"clip.mp4","output":"out.ply"}

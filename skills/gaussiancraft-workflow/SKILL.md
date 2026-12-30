@@ -26,17 +26,19 @@ result is JSON with `success`. When `success` is false, tell the user the `error
 | Facts about a file: count, size, SH degree | `splat_inspect` |
 | Their files | `splat_library` |
 | PLY to SPZ (smaller, lossy) or back | `splat_convert` |
-| Crop, remove faint or huge splats, move, scale | `splat_edit` with `steps` |
+| Crop, remove faint or huge splats or lone floaters, colour, opacity, move, turn, scale | `splat_edit` with `steps` |
 | Combine files | `splat_merge` |
 | A picture | `splat_render` |
+| A turntable or camera path, as numbered pictures | `splat_render` with `frames` or `keyframes`; `output` is a folder |
 | Tint a grey scene | `splat_recolor` |
 | A box collider | `splat_mesh` |
+| A rough mesh for 3D printing | `splat_mesh` with `mode` "surface", `.stl` or `.3mf`, and a `scale` (one unit is one millimetre) |
 | Blender, Unity, Resonite, Overte | `splat_export`; try `plan` true first |
 
 `splat_edit` steps run in order. Coordinates are x right, y down, z front. Usual cleaning:
-`[{"op":"prune","min_opacity":0.05,"drop_non_finite":true}]`. Rotating a splat with SH degree
-above 0 is refused; add `{"op":"reduce_sh","degree":0}` first and say that this removes
-view-dependent colour.
+`[{"op":"prune","min_opacity":0.05,"drop_non_finite":true}]`. Lone
+floaters: `{"op":"prune","floater_radius":R,"min_neighbors":3}`; R is in scene units, so look at the
+bounds first and start near one hundredth of the scene size.
 
 ## Two ways to make a splat
 
@@ -58,6 +60,7 @@ view-dependent colour.
 
 ## What this app cannot do
 
-- Select splats by hand, lasso, or remove floaters by itself.
-- Fly a camera along a path; `splat_render` makes one still per call.
+- Select splats by hand or with a lasso.
+- Make a video file; `splat_render` writes numbered pictures.
+- Make a smooth surface from a splat; the surface mesh is made of small cubes.
 - Read or set API keys. Send the user to Settings > World Labs or Settings > LLM.

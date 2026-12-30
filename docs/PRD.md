@@ -25,8 +25,8 @@ generate, and train splats without moving secrets through the LLM context.
 - `inspect`, `convert` (atomic write, no overwrite unless asked),
   `engine_status` (env, PATH, tools dir; nothing executed).
 - `edit`: crop, prune, transform (translate, uniform scale, axis-angle
-  rotation), `reduce_sh`, all in RDF. Rotating SH degree > 0 is refused;
-  run `reduce_sh` to degree 0 first.
+  rotation), `reduce_sh`, all in RDF. SH bands 1 to 3 rotate too
+  (since 0.5.0).
 - `merge`: 2-64 files, mixed PLY/SPZ, SH reduced to the lowest degree.
 - `render`: headless GPU PNG still (opaque black); `unsupported` with no
   GPU adapter. A published capture (Marcel Padilla houseplant, CC-BY-4.0,
@@ -62,8 +62,7 @@ generate, and train splats without moving secrets through the LLM context.
   and the Worlds ledger. GPU viewport draws through the same `LiveScene` as headless
   `render`; orbit drag, wheel zoom, double-click reset.
 - L3 honesty: "Export Video" is refused with a message (render writes PNG
-  stills only); the Worlds panel never passes `confirm_spend`; SH rotation
-  refusal is surfaced as guidance, not hidden.
+  files only); the Worlds panel never passes `confirm_spend`.
 - L3 shell: `#![forbid(unsafe_code)]`, `harsh_visuals` / `crisp_light_visuals`
   with a vector sun/moon toggle (no tofu glyphs), `Ctrl+wheel` zoom, and a
   `glyph_allowlist` + `check_string_for_tofu` test pair.
@@ -74,7 +73,7 @@ generate, and train splats without moving secrets through the LLM context.
 
 ## 3. Non-goals
 
-No SH rotation math before `reduce_sh`; no live Marble spend without owner
+No live Marble spend without owner
 confirmation; no committed binaries or engines in the repo
 (`GAUSSIANCRAFT_TOOLS` lives outside, Goliath default `D:\Dev\tools\splatcraft`);
 no second trainer before Brush flags are stable; no NSIS installer. The
