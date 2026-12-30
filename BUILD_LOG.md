@@ -1,6 +1,24 @@
 # Build log - GaussianCraft (formerly SplatCraft)
 
 What went wrong while building releases, and what was changed. Newest first.
+## 0.5.1 - 2026-12-30 (built, not published)
+
+- **Reason:** the 0.5.0 programs needed `VCRUNTIME140.dll` (BUG-141). The C runtime is built in now
+  (`.cargo/config.toml`), and `scripts/release.ps1` stops when a program still needs it.
+- **Built from** `3803792` in a clean clone with `scripts/release.ps1 -SkipGates`, after `xtask ci`: 7 of 7 steps,
+  277 passed, 0 failed, 11 ignored.
+- **Clean PC:** Windows Sandbox without the runtime. Setup, start from the start menu, command line, a rendered picture,
+  MCP `initialize` and uninstalling work; no console window beside the app. The published 0.5.0 opens no window there
+  (0xC0000135).
+- **Console windows of helpers:** a stand-in for splat-transform opens one with 0.5.0 and none with 0.5.1. `curl`, started
+  by the shared `craft-ai-core` for the chat, still opens one (see `docs/gaps.md`).
+- **A test failed in the first gate run** (`the_data_folder_was_really_written_to`; 3 of 23 runs when repeated). Every
+  check wrote and deleted the same file. Each has its own name now: 0 of 22.
+- **The first release build stopped** (LNK1108): drive C: was full. Built again with `TEMP` on D:. The Linux package
+  was stopped for the same reason and is not built.
+- **Files** (`dist/`): `gaussiancraft.exe` (29.9 MB), `gaussiancraft-cli.exe` (20.3 MB), `gaussiancraft-0.5.1-setup.exe`
+  (13.1 MB), `gaussiancraft-0.5.1-windows-x64-portable.zip`, `gaussiancraft-v0.5.1.mcpb` (7.3 MB), `SHA256SUMS.txt`.
+
 ## 0.5.0 - 2026-12-30 (published)
 
 - **Two security notices on the day of the release** (RUSTSEC-2026-0740 zbus, 0741 zvariant, Linux only).
