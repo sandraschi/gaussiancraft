@@ -1,7 +1,7 @@
 # Build log - GaussianCraft (formerly SplatCraft)
 
 What went wrong while building releases, and what was changed. Newest first.
-## 0.5.1 - 2026-12-30 (built, not published)
+## 0.5.1 - 2026-12-30 (published)
 
 - **Reason:** the 0.5.0 programs needed `VCRUNTIME140.dll` (BUG-141). The C runtime is built in now
   (`.cargo/config.toml`), and `scripts/release.ps1` stops when a program still needs it.
@@ -14,8 +14,11 @@ What went wrong while building releases, and what was changed. Newest first.
   by the shared `craft-ai-core` for the chat, still opens one (see `docs/gaps.md`).
 - **A test failed in the first gate run** (`the_data_folder_was_really_written_to`; 3 of 23 runs when repeated). Every
   check wrote and deleted the same file. Each has its own name now: 0 of 22.
-- **The first release build stopped** (LNK1108): drive C: was full. Built again with `TEMP` on D:. The Linux package
-  was stopped for the same reason and is not built.
+- **The first release build stopped** (LNK1108): drive C: was full. Built again with `TEMP` on D:.
+- **Linux package** from `scripts/package-linux.sh` in WSL (Ubuntu 24.04), same commit, 6 minutes. Unpacked and tested: smoke,
+  command line, a rendered picture, MCP. The window was not opened on a Linux desktop.
+- **Published** at 19:18 after GitHub passed on Windows, Linux and macOS (run 52803755516, on the documentation commit after
+  the tag). All seven files downloaded back and identical.
 - **Files** (`dist/`): `gaussiancraft.exe` (29.9 MB), `gaussiancraft-cli.exe` (20.3 MB), `gaussiancraft-0.5.1-setup.exe`
   (13.1 MB), `gaussiancraft-0.5.1-windows-x64-portable.zip`, `gaussiancraft-v0.5.1.mcpb` (7.3 MB), `SHA256SUMS.txt`.
 
