@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1 - 2026-12-30
+
+Fixed
+
+- The programs start on a Windows without the Visual C++ runtime. 0.5.0 stopped there with "VCRUNTIME140.dll was not found".
+- No black console window opens while splat-transform, XRCraft, or Blender or Unity in the background are at work.
+- Two windows started at the same moment no longer report that the data folder cannot be written.
+
+Known: the chat and the LLM settings can still open a console window for a moment (Windows).
+
 ## 0.5.0 - 2026-12-30
 
 The app is now called GaussianCraft, formerly SplatCraft. Your data folder, stored keys, settings, `SPLATCRAFT_*`
