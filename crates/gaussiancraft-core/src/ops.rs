@@ -83,20 +83,7 @@ pub(crate) fn save_with_version(
         Format::Spz => spz::write_version(s, spz_version)?,
         Format::Splat => splat::write(s)?,
     };
-    if let Some(dir) = path.parent() {
-        if !dir.as_os_str().is_empty() {
-            std::fs::create_dir_all(dir)?;
-        }
-    }
-    // Write beside the target, then rename, so a crash never leaves a half file.
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".gaussiancraft-tmp");
-    let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, &bytes)?;
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
+    crate::paths::write_atomic(path, &bytes)?;
     Ok(bytes.len() as u64)
 }
 
@@ -304,6 +291,9 @@ pub fn convert(args: &Value) -> Result<Value> {
             notes.push("SPZ v4 (zstd container)");
         }
     }
+    if out_fmt == Format::CompressedPly {
+        notes.push("compressed PLY is lossy (8-bit colour, position and size rounded per group of 256 splats)");
+    }
     Ok(json!({
         "success": true,
         "engine": "native",
@@ -398,6 +388,34 @@ mod tests {
         assert_eq!(i2["splats"]["count"], 400);
         assert_eq!(i2["splats"]["sh_degree"], 2);
         assert_eq!(i2["splats"]["coords"], "rdf");
+    }
+
+    #[test]
+    fn compressed_ply_says_it_is_lossy() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (p(&d, "a.ply"), p(&d, "b.compressed.ply"));
+        dispatch("synth", &json!({"path": a, "count": 50})).unwrap();
+        let v = dispatch("convert", &json!({"input": a, "output": b})).unwrap();
+        assert_eq!(v["to"], "compressed.ply");
+        assert!(v["notes"][0].as_str().unwrap().contains("lossy"), "{v}");
+    }
+
+    /// The file waiting under the name of our unfinished file may be a second
+    /// name of one that is none of our business.
+    #[test]
+    fn writing_does_not_reach_through_a_link_to_the_unfinished_file() {
+        let d = tempfile::tempdir().unwrap();
+        let other = d.path().join("other.txt");
+        std::fs::write(&other, "keep").unwrap();
+        for name in ["a.ply", "a.glb", "a.png"] {
+            std::fs::hard_link(&other, p(&d, &format!("{name}.gaussiancraft-tmp"))).unwrap();
+        }
+        let a = p(&d, "a.ply");
+        dispatch("synth", &json!({"path": a, "count": 50})).unwrap();
+        dispatch("mesh", &json!({"input": a, "output": p(&d, "a.glb")})).unwrap();
+        // Needs a graphics card; without one nothing is written at all.
+        let _ = dispatch("render", &json!({"input": a, "output": p(&d, "a.png")}));
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "keep");
     }
 
     #[test]

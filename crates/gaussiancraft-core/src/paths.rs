@@ -15,6 +15,7 @@
 //! between the check and the opening. `GAUSSIANCRAFT_ROOT` is checked by spelling
 //! only. Files the app keeps for itself under its data folder are not user
 //! paths and are not checked here (see [`crate::datadir`]).
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 #[cfg(not(test))]
 use std::sync::{PoisonError, RwLock};
@@ -266,6 +267,27 @@ pub fn writable(p: PathBuf) -> Result<PathBuf> {
 /// Resolve a user path the op will write.
 pub fn resolve_out(raw: &str) -> Result<PathBuf> {
     writable(resolve(raw)?)
+}
+
+/// Write beside the target, then rename, so a crash never leaves a half file.
+/// What waits under the unfinished file's name may be a link to a file
+/// elsewhere, so it is removed first and never written into.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".gaussiancraft-tmp");
+    let tmp = PathBuf::from(tmp);
+    let _ = std::fs::remove_file(&tmp);
+    let done = std::fs::File::create_new(&tmp)
+        .and_then(|mut f| f.write_all(bytes))
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if let Err(e) = done {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
 }
 
 /// Resolve a user path the op will read (or list).

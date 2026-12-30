@@ -3,9 +3,10 @@
 use serde_json::{json, Value};
 use splat_view::{path, RenderOptions, View, ViewError};
 
+use crate::edit::only_keys;
 use crate::error::{Error, Result};
 use crate::ops::load;
-use crate::paths::{resolve, str_arg};
+use crate::paths::{resolve, str_arg, write_atomic};
 
 fn opt_f32(args: &Value, key: &str, default: f32) -> Result<f32> {
     match args.get(key) {
@@ -48,29 +49,16 @@ fn opt_vec3(args: &Value, key: &str, default: [f32; 3]) -> Result<[f32; 3]> {
     }
 }
 
-fn map_view(e: ViewError) -> Error {
-    match e {
-        ViewError::NoGpu(m) => Error::Unsupported(format!("no GPU available for rendering: {m}")),
-        ViewError::Input(m) => Error::Invalid(m),
-        ViewError::Gpu(m) | ViewError::Encode(m) => Error::Io(m),
-    }
-}
-
-fn write_png_atomic(output: &std::path::Path, png: &[u8]) -> Result<()> {
-    if let Some(dir) = output.parent() {
-        if !dir.as_os_str().is_empty() {
-            std::fs::create_dir_all(dir)?;
+impl From<ViewError> for Error {
+    fn from(e: ViewError) -> Self {
+        match e {
+            ViewError::NoGpu(m) => {
+                Error::Unsupported(format!("no GPU available for rendering: {m}"))
+            }
+            ViewError::Input(m) => Error::Invalid(m),
+            ViewError::Gpu(m) | ViewError::Encode(m) => Error::Io(m),
         }
     }
-    let mut tmp = output.as_os_str().to_owned();
-    tmp.push(".gaussiancraft-tmp");
-    let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, png)?;
-    if let Err(e) = std::fs::rename(&tmp, output) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
 }
 
 fn parse_keyframes(args: &Value, base: &View) -> Result<Option<Vec<View>>> {
@@ -86,9 +74,11 @@ fn parse_keyframes(args: &Value, base: &View) -> Result<Option<Vec<View>>> {
         .ok_or_else(|| Error::Invalid("'keyframes' must hold 2 to 64 camera objects".into()))?;
     let mut out = Vec::with_capacity(arr.len());
     for kf in arr {
-        if !kf.is_object() {
-            return Err(Error::Invalid("each keyframe must be an object".into()));
-        }
+        only_keys(
+            "a keyframe",
+            kf,
+            &["yaw_deg", "pitch_deg", "fov_deg", "distance_scale", "pan"],
+        )?;
         out.push(View {
             yaw_deg: opt_f32(kf, "yaw_deg", base.yaw_deg)?,
             pitch_deg: opt_f32(kf, "pitch_deg", base.pitch_deg)?,
@@ -149,17 +139,14 @@ pub fn render(args: &Value) -> Result<Value> {
         let (mode, views) = match keyframes {
             Some(kfs) => {
                 let count = frames_arg.unwrap_or(kfs.len());
-                (
-                    "path",
-                    path::interpolate_path(&kfs, count).map_err(map_view)?,
-                )
+                ("path", path::interpolate_path(&kfs, count)?)
             }
             None => {
                 let count = frames_arg.unwrap_or(1);
                 let sweep_deg = opt_f32(args, "sweep_deg", 360.0)?;
                 (
                     "turntable",
-                    path::turntable_views(&base_view, count, sweep_deg).map_err(map_view)?,
+                    path::turntable_views(&base_view, count, sweep_deg)?,
                 )
             }
         };
@@ -175,16 +162,18 @@ pub fn render(args: &Value) -> Result<Value> {
             }
         }
         let (splats, _, _) = load(&input)?;
-        let images = splat_view::render_sequence(&splats, &opts, &views).map_err(map_view)?;
-        std::fs::create_dir_all(&output)?;
-        let mut written = Vec::with_capacity(images.len());
+        let mut written = Vec::with_capacity(targets.len());
         let mut total_bytes = 0usize;
-        for (img, target) in images.iter().zip(&targets) {
-            let png = img.to_png().map_err(map_view)?;
-            write_png_atomic(target, &png)?;
-            total_bytes += png.len();
-            written.push(target.to_string_lossy().into_owned());
-        }
+        let mut next = targets.iter();
+        splat_view::render_sequence(&splats, &opts, &views, |img| -> Result<()> {
+            if let Some(target) = next.next() {
+                let png = img.to_png()?;
+                write_atomic(target, &png)?;
+                total_bytes += png.len();
+                written.push(target.to_string_lossy().into_owned());
+            }
+            Ok(())
+        })?;
         return Ok(json!({
             "success": true,
             "mode": mode,
@@ -217,9 +206,9 @@ pub fn render(args: &Value) -> Result<Value> {
         )));
     }
     let (splats, _, _) = load(&input)?;
-    let image = splat_view::render(&splats, &opts).map_err(map_view)?;
-    let png = image.to_png().map_err(map_view)?;
-    write_png_atomic(&output, &png)?;
+    let image = splat_view::render(&splats, &opts)?;
+    let png = image.to_png()?;
+    write_atomic(&output, &png)?;
     Ok(json!({
         "success": true,
         "input": input.to_string_lossy(),
@@ -272,5 +261,11 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(e.error_type(), "invalid");
+        let e = dispatch(
+            "render",
+            &json!({"input": a, "output": dir, "keyframes": [{"yaw": 0}, {"yaw_deg": 9}]}),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("'yaw'"), "{e}");
     }
 }

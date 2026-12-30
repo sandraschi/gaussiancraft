@@ -284,7 +284,7 @@ fn blender(args: &Value) -> Result<Value> {
         .join("work")
         .join(format!("export-blender-{}", splat_train::job::now()));
     let ply = match &input {
-        Some(p) if ext_of(p) == "spz" => Some(work.join("splat.ply")),
+        Some(p) if !is_plain_ply(p)? => Some(work.join("splat.ply")),
         other => other.clone(),
     };
     let script = work.join("export_blender.py");
@@ -366,6 +366,16 @@ fn blender(args: &Value) -> Result<Value> {
     }))
 }
 
+/// Blender reads a plain PLY itself. SPZ and compressed PLY, whatever the
+/// file is called, are written out as one first.
+fn is_plain_ply(p: &Path) -> Result<bool> {
+    let mut head = Vec::new();
+    std::fs::File::open(p)?
+        .take(64 * 1024)
+        .read_to_end(&mut head)?;
+    Ok(ext_of(p) == "ply" && !splat_formats::compressed_ply::is_compressed_ply(&head))
+}
+
 /// Runs `exe args`, returns (exit code, combined stdout+stderr). Kills the
 /// process after `limit` and reports a timeout.
 pub(crate) fn run_with_timeout(
@@ -430,6 +440,17 @@ mod tests {
     fn env_setup(d: &Path) {
         std::env::set_var("GAUSSIANCRAFT_DATA", d.join("data"));
         std::env::remove_var("GAUSSIANCRAFT_ROOT");
+    }
+
+    #[test]
+    fn a_compressed_ply_is_not_handed_to_blender() {
+        let d = tempfile::tempdir().unwrap();
+        let s = splat_formats::synth::synthetic(10, 0, 1);
+        let p = d.path().join("a.ply");
+        std::fs::write(&p, splat_formats::ply::write(&s).unwrap()).unwrap();
+        assert!(is_plain_ply(&p).unwrap());
+        std::fs::write(&p, splat_formats::compressed_ply::write(&s).unwrap()).unwrap();
+        assert!(!is_plain_ply(&p).unwrap());
     }
 
     #[test]

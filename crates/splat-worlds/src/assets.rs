@@ -163,6 +163,8 @@ pub fn fetch<T: Transport>(
         let mut tmp = path.as_os_str().to_owned();
         tmp.push(".gaussiancraft-tmp");
         let tmp = std::path::PathBuf::from(tmp);
+        // A link left under that name must not be written through.
+        let _ = std::fs::remove_file(&tmp);
         std::fs::write(&tmp, &bytes)?;
         if let Err(e) = std::fs::rename(&tmp, &path) {
             let _ = std::fs::remove_file(&tmp);

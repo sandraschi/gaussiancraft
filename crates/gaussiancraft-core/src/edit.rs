@@ -50,7 +50,7 @@ fn vec3(step: &Value, key: &str) -> Result<Option<[f32; 3]>> {
 }
 
 /// A misspelt key must not be ignored: the edit would run without it.
-fn only_keys(what: &str, v: &Value, known: &[&str]) -> Result<()> {
+pub(crate) fn only_keys(what: &str, v: &Value, known: &[&str]) -> Result<()> {
     let map = v
         .as_object()
         .ok_or_else(|| Error::Invalid(format!("{what} must be an object")))?;

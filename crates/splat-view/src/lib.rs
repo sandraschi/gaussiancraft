@@ -475,37 +475,37 @@ fn open_gpu() -> Result<(wgpu::Device, wgpu::Queue), ViewError> {
 }
 
 /// Render a sequence of camera views of one splat set, uploading the scene to
-/// the GPU once and reusing the render target and readback buffer.
-pub fn render_sequence(
+/// the GPU once and reusing the render target and readback buffer. Each picture
+/// goes to `each` as soon as it is drawn: 360 large ones do not fit in memory.
+pub fn render_sequence<E: From<ViewError>>(
     splats: &Splats,
     opts: &RenderOptions,
     views: &[View],
-) -> Result<Vec<Image>, ViewError> {
-    sequence_with(splats, opts, views, SORT_ON_CPU)
+    each: impl FnMut(Image) -> Result<(), E>,
+) -> Result<(), E> {
+    sequence_with(splats, opts, views, SORT_ON_CPU, each)
 }
 
-fn sequence_with(
+fn sequence_with<E: From<ViewError>>(
     splats: &Splats,
     opts: &RenderOptions,
     views: &[View],
     on_cpu: bool,
-) -> Result<Vec<Image>, ViewError> {
+    mut each: impl FnMut(Image) -> Result<(), E>,
+) -> Result<(), E> {
     if splats.is_empty() {
-        return Err(ViewError::Input("no splats to render".into()));
+        return Err(ViewError::Input("no splats to render".into()).into());
     }
     if views.is_empty() || views.len() > path::MAX_FRAMES {
-        return Err(ViewError::Input(format!(
-            "sequence must have 1..={} views",
-            path::MAX_FRAMES
-        )));
+        return Err(
+            ViewError::Input(format!("sequence must have 1..={} views", path::MAX_FRAMES)).into(),
+        );
     }
     if !(16..=4096).contains(&opts.width) || !(16..=4096).contains(&opts.height) {
-        return Err(ViewError::Input(
-            "width and height must be 16..=4096".into(),
-        ));
+        return Err(ViewError::Input("width and height must be 16..=4096".into()).into());
     }
     if !(opts.gaussian_scale.is_finite() && opts.gaussian_scale > 0.0) {
-        return Err(ViewError::Input("camera parameters out of range".into()));
+        return Err(ViewError::Input("camera parameters out of range".into()).into());
     }
     for v in views {
         if !(v.fov_deg > 5.0 && v.fov_deg < 170.0)
@@ -514,7 +514,7 @@ fn sequence_with(
             || !v.pitch_deg.is_finite()
             || !v.pan.iter().all(|c| c.is_finite())
         {
-            return Err(ViewError::Input("camera parameters out of range".into()));
+            return Err(ViewError::Input("camera parameters out of range".into()).into());
         }
     }
     let (device, queue) = open_gpu()?;
@@ -547,7 +547,6 @@ fn sequence_with(
         mapped_at_creation: false,
     });
 
-    let mut images = Vec::with_capacity(views.len());
     for cam in views {
         scene.set_view(&queue, cam, [opts.width, opts.height]);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -621,13 +620,13 @@ fn sequence_with(
                 }
             }
         }
-        images.push(Image {
+        each(Image {
             width: opts.width,
             height: opts.height,
             rgba,
-        });
+        })?;
     }
-    Ok(images)
+    Ok(())
 }
 
 pub fn render(splats: &Splats, opts: &RenderOptions) -> Result<Image, ViewError> {
@@ -642,10 +641,12 @@ fn render_with(splats: &Splats, opts: &RenderOptions, on_cpu: bool) -> Result<Im
         distance_scale: opts.distance_scale,
         pan: opts.pan,
     };
-    sequence_with(splats, opts, &[view], on_cpu)?
-        .into_iter()
-        .next()
-        .ok_or_else(|| ViewError::Gpu("empty render result".into()))
+    let mut image = None;
+    sequence_with(splats, opts, &[view], on_cpu, |i| {
+        image = Some(i);
+        Ok::<_, ViewError>(())
+    })?;
+    image.ok_or_else(|| ViewError::Gpu("empty render result".into()))
 }
 
 #[cfg(test)]
