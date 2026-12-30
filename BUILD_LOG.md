@@ -1,6 +1,18 @@
 # Build log - GaussianCraft (formerly SplatCraft)
 
 What went wrong while building releases, and what was changed. Newest first.
+## 0.5.2 - 2026-12-30 (built, not published)
+
+- **Reason:** the chat, the LLM settings and `llm status` opened a console window for `curl` and `nvidia-smi`. Fixed in the
+  shared code: aicraft `02c58fa` (`process::quiet_command`, four places, a test keeps it so), craft-biz `26017bf`.
+- **Built from** `860f3e6` in clean clones: Windows with `scripts/release.ps1 -SkipGates`, Linux with
+  `scripts/package-linux.sh` in WSL. Before that all 7 steps of `xtask ci`: 277 passed, 0 failed, 11 ignored.
+- **Windows Sandbox:** all checks of 0.5.1 again, and `llm status` and `llm test` started without a console: 0.5.1 shows a
+  window for `curl.exe` (control), 0.5.2 none. `nvidia-smi` is not in the sandbox; it is started by the same function.
+- **Linux:** smoke, command line, a rendered picture, MCP. No desktop window opened.
+- **craft-biz 0.3.12 came with it** (0.3.11 before). Its new agent connection belongs to the shared window shell, which
+  GaussianCraft does not use.
+
 ## 0.5.1 - 2026-12-30 (published)
 
 - **Reason:** the 0.5.0 programs needed `VCRUNTIME140.dll` (BUG-141). The C runtime is built in now
