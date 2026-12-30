@@ -158,6 +158,27 @@ pub fn box_mesh(bounds: &BoxBounds) -> TriMesh {
     }
 }
 
+/// Fill one voxel wherever two touch along an edge only. Four faces would meet
+/// in such an edge, and a slicer cannot tell inside from outside there. Filling
+/// can make a new such edge, so it goes on until there is none.
+/// The outermost voxels must be empty; they stay empty.
+fn close_diagonals(occ: &mut [bool], row: usize, layer: usize) {
+    let mut again = true;
+    while again {
+        again = false;
+        for (a, b) in [(1, row), (1, layer), (row, layer)] {
+            for i in 0..occ.len().saturating_sub(a + b) {
+                match (occ[i], occ[i + a], occ[i + b], occ[i + a + b]) {
+                    (true, false, false, true) => occ[i + a] = true,
+                    (false, true, true, false) => occ[i] = true,
+                    _ => continue,
+                }
+                again = true;
+            }
+        }
+    }
+}
+
 /// Build a closed voxel-hull surface mesh from splat positions in Y-up (RUB)
 /// coordinates, keeping splats with `sigmoid(opacity) >= min_opacity`.
 /// `resolution` (8..=128) sets the voxel count along the longest axis; `scale`
@@ -229,6 +250,7 @@ pub fn voxel_surface(
         let iz = (((p[2] - min[2]) * inv).floor() as usize).min(nz - 3) + 1;
         occ[idx(ix, iy, iz)] = true;
     }
+    close_diagonals(&mut occ, nx, nx * ny);
 
     let origin = [min[0] - voxel, min[1] - voxel, min[2] - voxel];
     let mut vert_map: HashMap<(u32, u32, u32), u32> = HashMap::new();
@@ -624,6 +646,16 @@ mod tests {
         let check = check_watertight(&m);
         assert!(!check.watertight);
         assert_eq!(check.boundary_edges, 3);
+    }
+
+    #[test]
+    fn surface_of_a_loose_cloud_is_watertight() {
+        let mut s = synthetic(3000, 0, 9);
+        s.opacities.fill(4.0);
+        for resolution in [8, 32, 64] {
+            let check = check_watertight(&voxel_surface(&s, resolution, 0.5, 1.0).unwrap());
+            assert!(check.watertight, "{resolution}: {check:?}");
+        }
     }
 
     #[test]

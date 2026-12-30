@@ -124,7 +124,7 @@ pub fn mesh_op(args: &Value) -> Result<Value> {
         "signed_volume": check.signed_volume,
         "output_bytes": n,
         "note": if mode == "surface" {
-            "voxel-hull surface mesh in glTF Y-up frame; watertightness checked"
+            "rough mesh made of small cubes, Y up (3D printing programs use Z up: turn it by 90 degrees); one unit is one millimetre in .stl and .3mf, so set scale; may hold loose parts"
         } else {
             "box collider from this splat's finite positions; not a Marble download"
         },
@@ -389,19 +389,7 @@ fn flag(args: &Value, key: &str) -> bool {
 }
 
 fn write_bytes(path: &Path, bytes: &[u8]) -> Result<u64> {
-    if let Some(dir) = path.parent() {
-        if !dir.as_os_str().is_empty() {
-            std::fs::create_dir_all(dir)?;
-        }
-    }
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".gaussiancraft-tmp");
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, bytes)?;
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
+    crate::paths::write_atomic(path, bytes)?;
     Ok(bytes.len() as u64)
 }
 
