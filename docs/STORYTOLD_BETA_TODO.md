@@ -1,10 +1,10 @@
 # Storytold Beta Readiness TODO - GaussianCraft
 
 **Target:** https://getartcraft.com/beta (four fields: app name, email, repo, description)
-**First audited:** 2026-11-21 (11.5k LOC, 128 tests). **State below:** 2026-12-26, version 0.5.0.
+**First audited:** 2026-11-21 (11.5k LOC, 128 tests). **State below:** 2026-12-30, version 0.5.0.
 **Reference:** `mcp-central-docs/integrations/storytold-artcraft/BETA_CANDIDATES.md`
 
-**Status 2026-12-26** (version 0.5.0, committed locally, not pushed and not released):
+**Status 2026-12-30** (version 0.5.0 is published: https://github.com/sandraschi/gaussiancraft/releases/tag/v0.5.0):
 
 - **Closed:**
   - the programs report the version of the release; the release script checks it;
@@ -16,9 +16,7 @@
   - an agent cannot leave its two folders through links or special names;
   - our own `.splat` reader and writer, pictures with a transparent background, an app icon.
 - **Still open:**
-  - **first: rename the GitHub repository before publishing** (`sandraschi/splatcraft` to `gaussiancraft`; Sandra).
-    Every address in the texts, the manifest and the installer is the new one already. Then set the git remote;
-  - push, release and Submit (Sandra);
+  - Submit (Sandra). The GitHub repository was renamed on 2026-12-26 and 0.5.0 published on 2026-12-30;
   - other repositories and MCP client configurations that name the old program;
   - a first full local training run;
   - a PC without the development tools, a screen reader check, the window on Linux and macOS;
@@ -26,7 +24,7 @@
 
 ---
 
-## The request (ready to paste once the repository is renamed and 0.5.0 is released)
+## The request (ready to paste)
 
 **App name:** GaussianCraft
 
@@ -36,7 +34,7 @@
 
 **Description:**
 
-> GaussianCraft is a desktop app in pure Rust for viewing, editing and converting Gaussian splats, the 3D scenes made of soft coloured dots that come out of photo and video captures. It reads and writes PLY, SPZ (versions 2 to 4) and SPLAT files with its own code. You can turn a scene in the window, crop it, remove stray dots, move, scale and merge it, build a simple collision mesh, and save pictures, also with a transparent background for compositing. A sample scene opens with one click from the welcome screen. Making a new splat from video, photos or text is not built in: GaussianCraft plans and supervises separate programs that you install yourself (FFmpeg, COLMAP, Brush), or sends the job to World Labs, a paid service, behind a spending limit and a confirmation. No full training run has been completed with it yet. The window, the command line and the MCP server share the same functions, and an agent only gets the two folders you name. Nothing is downloaded without asking. MIT OR Apache-2.0, more than 200 automated tests. Beta: used and tested on Windows; the tests also run on Linux, but the window has not been tried on a Linux or macOS desktop yet.
+> GaussianCraft is a desktop app in pure Rust for viewing, editing and converting Gaussian splats, the 3D scenes made of soft coloured dots that come out of photo and video captures. It reads and writes PLY, compressed PLY, SPZ (versions 2 to 4) and SPLAT files with its own code. You can turn a scene in the window and fly through it, crop it, remove stray dots, change its colours, move, turn, scale and merge it, build a collision box or a rough closed mesh (GLB, STL, 3MF), and save pictures or numbered picture sequences along a camera path, also with a transparent background for compositing. A sample scene opens with one click from the welcome screen. Making a new splat from video, photos or text is not built in: GaussianCraft plans and supervises separate programs that you install yourself (FFmpeg, COLMAP, Brush), or sends the job to World Labs, a paid service, behind a spending limit and a confirmation. No full training run has been completed with it yet. The window, the command line and the MCP server share the same functions, and an agent only gets the two folders you name. Nothing is downloaded without asking. MIT OR Apache-2.0, more than 200 automated tests. Beta: used and tested on Windows; the tests also run on Linux and macOS, but the window has not been tried on a Linux or macOS desktop yet.
 
 ## The name
 
@@ -47,8 +45,8 @@ also uses the old name.) Programs, crates, installer, app id and texts are renam
 
 ## Decisions only Sandra can make
 
-- Rename the GitHub repository, before the release.
-- Push, tag and release 0.5.0; whether the 0.4.0 release, whose programs report 0.3.0, gets a note.
+- Done: the GitHub repository is renamed, 0.5.0 is released.
+- Whether the 0.4.0 release, whose programs report 0.3.0, gets a note.
 - Whether to add a release workflow for macOS and Linux packages.
 - Email and Submit.
 

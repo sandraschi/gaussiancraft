@@ -1,6 +1,15 @@
 # Build log - GaussianCraft (formerly SplatCraft)
 
 What went wrong while building releases, and what was changed. Newest first.
+## 0.5.0 - 2026-12-30 (published)
+
+- **Two security notices on the day of the release** (RUSTSEC-2026-0740 zbus, 0741 zvariant, Linux only).
+  `cargo update -p zbus -p zvariant`; the exception for the older zbus notice was removed.
+- **The Windows run on GitHub took 36 minutes** (14 before). There is no graphics card, so every test that draws is slow.
+  It is not stuck; the limit is 60 minutes.
+- Windows files from `scripts/release.ps1 -SkipGates` right after `xtask ci`, Linux package from
+  `scripts/package-linux.sh` in WSL (Ubuntu 24.04), both from `90122e7` in a clean clone. The setup was not installed.
+
 
 ## 0.5.0 - 2026-12-26
 
