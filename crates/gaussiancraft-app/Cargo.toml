@@ -23,6 +23,7 @@ rfd = "0.17"
 craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", rev = "4df8aaf8d5485b0c1944aaea50f58146fa6d0cf6", default-features = false }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 egui_kittest = { version = "0.37", features = ["eframe", "snapshot", "wgpu"] }
 
 [lints]
