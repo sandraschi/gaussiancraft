@@ -1,12 +1,14 @@
-# GaussianCraft v0.5.1
+# GaussianCraft v0.5.2
 
 Fixed
+
+- The chat, the LLM settings and `llm status` no longer open a black console window for a moment (Windows).
+
+Fixed in 0.5.1
 
 - The programs start on a Windows without the Visual C++ runtime. 0.5.0 stopped there with "VCRUNTIME140.dll was not found".
 - No black console window opens while splat-transform, XRCraft, or Blender or Unity in the background are at work.
 - Two windows started at the same moment no longer report that the data folder cannot be written.
-
-Known: the chat and the LLM settings can still open a console window for a moment (Windows).
 
 Everything else is as in 0.5.0:
 
@@ -59,7 +61,7 @@ completed yet. Known gaps: `docs/gaps.md`.
 
 ## Install
 
-Download the per-user `gaussiancraft-0.5.1-setup.exe` (no admin rights, adds a
+Download the per-user `gaussiancraft-0.5.2-setup.exe` (no admin rights, adds a
 Start Menu entry and an uninstaller) or the plain `.exe` files below.
 `SHA256SUMS.txt` lists the checksums. The exes are unsigned:
 Windows SmartScreen may ask, choose "More info" then "Run anyway".

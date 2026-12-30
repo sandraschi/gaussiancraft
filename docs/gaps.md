@@ -66,7 +66,7 @@ only with a separately installed program).
 | Translations | missing | English only; no translation system yet (Craft rule 16). |
 | Screen reader names on the viewport | partial | The viewport reports a role and label since 2026-12-07; panels use egui's built-in widget names. Not checked with a screen reader. |
 | Real app screenshots | done | `docs/images/app-dark.png`, `app-light.png` (`gaussiancraft --screenshot`). |
-| LLM chat | partial | Dock (Ctrl+J) and Settings > LLM since 2026-12-22, from the shared craft-biz-ui. Replies are not streamed and show as plain text. No World Labs prompt helper, no skills over MCP, transcripts only on Windows. On Windows a console window can appear for a moment, because the shared `craft-ai-core` starts `curl` and `nvidia-smi` without hiding it. |
+| LLM chat | partial | Dock (Ctrl+J) and Settings > LLM since 2026-12-22, from the shared craft-biz-ui. Replies are not streamed and show as plain text. No World Labs prompt helper, no skills over MCP, transcripts only on Windows. |
 
 ## Meshes for making real objects (added 2026-12-08)
 

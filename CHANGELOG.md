@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 - 2026-12-30
+
+Fixed
+
+- The chat, the LLM settings and `llm status` no longer open a black console window for a moment (Windows).
+
 ## 0.5.1 - 2026-12-30
 
 Fixed
