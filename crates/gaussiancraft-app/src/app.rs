@@ -1126,12 +1126,9 @@ impl eframe::App for SplatApp {
             ui.separator();
             if self.show_viewport {
                 if let Some(n) = self.loaded {
-                    ui.add(
-                        egui::Label::new(format!(
-                            "{n} splats | drag or arrows: turn, wheel or +/-: zoom, double-click or Home: reset"
-                        ))
-                        .truncate(),
-                    );
+                    ui.label(format!(
+                        "{n} splats | drag: turn, Shift+drag: move, wheel: zoom, W A S D Q E: fly, Home: reset"
+                    ));
                 }
                 self.viewport(ui);
             } else {

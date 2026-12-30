@@ -16,9 +16,11 @@ fn three(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3]) {
 }
 
 fn short_text(ui: &mut egui::Ui, label: &str, text: &mut String) {
-    let name = ui.label(label);
-    ui.add(egui::TextEdit::singleline(text).desired_width(60.0))
-        .labelled_by(name.id);
+    ui.horizontal(|ui| {
+        let name = ui.label(label);
+        ui.add(egui::TextEdit::singleline(text).desired_width(60.0))
+            .labelled_by(name.id);
+    });
 }
 
 impl SplatApp {
@@ -116,10 +118,10 @@ impl SplatApp {
             if ui.button("Convert to the output file").clicked() {
                 app.do_convert();
             }
-            ui.small("The ending decides the format: .ply, .spz or .splat. The endings .sog, .ksplat and .glb need the separate program splat-transform.");
+            ui.small("The ending decides the format: .ply, .compressed.ply, .spz or .splat. The endings .sog, .ksplat and .glb need the separate program splat-transform.");
         });
         self.section(ui, Section::Collider, |app, ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button("Build box collider (GLB)").clicked() {
                     app.do_mesh();
                 }
@@ -127,7 +129,7 @@ impl SplatApp {
                     app.do_surface_stl();
                 }
             });
-            ui.small("Writes a GLB box collider or a watertight voxel-hull STL beside the splat.");
+            ui.small("Written beside the splat: a box around the scene, or a rough closed mesh of small cubes. One unit is one millimetre in the STL.");
             let label = ui.label("Recolor near-grey splats:");
             egui::ComboBox::from_id_salt("recolor_recipe")
                 .selected_text(app.recolor_recipe.clone())
@@ -172,43 +174,35 @@ impl SplatApp {
             self.add_crop_step();
         }
         ui.strong("Prune");
-        ui.horizontal_wrapped(|ui| {
-            short_text(ui, "Smallest opacity", &mut self.prune_min_opacity);
-            short_text(ui, "Largest size", &mut self.prune_max_scale);
-            short_text(ui, "Floater radius", &mut self.prune_floater_radius);
-            short_text(ui, "Min neighbors", &mut self.prune_min_neighbors);
-        });
+        short_text(ui, "Smallest opacity", &mut self.prune_min_opacity);
+        short_text(ui, "Largest size", &mut self.prune_max_scale);
+        short_text(ui, "Floater radius", &mut self.prune_floater_radius);
+        short_text(ui, "Min neighbors", &mut self.prune_min_neighbors);
         if ui.button("Add prune step").clicked() {
             self.add_prune_step();
         }
-        ui.horizontal(|ui| {
-            short_text(ui, "Opacity scale", &mut self.opacity_scale);
-            if ui.button("Add opacity step").clicked() {
-                self.add_opacity_step();
-            }
-        });
+        short_text(ui, "Opacity scale", &mut self.opacity_scale);
+        if ui.button("Add opacity step").clicked() {
+            self.add_opacity_step();
+        }
         ui.strong("Colour");
-        ui.horizontal_wrapped(|ui| {
-            short_text(ui, "Exposure", &mut self.color_exposure);
-            short_text(ui, "Brightness", &mut self.color_brightness);
-            short_text(ui, "Contrast", &mut self.color_contrast);
-            short_text(ui, "Saturation", &mut self.color_saturation);
-            short_text(ui, "Hue deg", &mut self.color_hue_deg);
-        });
+        short_text(ui, "Exposure", &mut self.color_exposure);
+        short_text(ui, "Brightness", &mut self.color_brightness);
+        short_text(ui, "Contrast", &mut self.color_contrast);
+        short_text(ui, "Saturation", &mut self.color_saturation);
+        short_text(ui, "Hue deg", &mut self.color_hue_deg);
         if ui.button("Add colour step").clicked() {
             self.add_color_step();
         }
         ui.strong("Move, turn, scale");
         three(ui, "move", &mut self.tr_translate);
         three(ui, "axis", &mut self.tr_axis);
-        ui.horizontal_wrapped(|ui| {
-            short_text(ui, "Degrees", &mut self.tr_deg);
-            short_text(ui, "Scale", &mut self.tr_scale);
-        });
+        short_text(ui, "Degrees", &mut self.tr_deg);
+        short_text(ui, "Scale", &mut self.tr_scale);
         if ui.button("Add transform step").clicked() {
             self.add_transform_step();
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let label = ui.label("SH degree");
             ui.add(egui::DragValue::new(&mut self.reduce_degree).range(0..=3))
                 .labelled_by(label.id);

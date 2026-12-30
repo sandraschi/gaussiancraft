@@ -25,7 +25,7 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "splat_convert",
-            "description": "Convert between .ply, .spz and .splat (SPZ v3 output by default, v4 with spz_version 4; v2/v3/v4 input). SPZ and .splat are lossy; the reply lists warnings. .sog, .ksplat and .glb need the separate program splat-transform; if it is not installed the call fails with error_type needs_download, and only allow_download=true (ask the user first) downloads and runs the pinned npm package. Refuses to overwrite unless overwrite=true.",
+            "description": "Convert between .ply, .compressed.ply, .spz and .splat (SPZ v3 output by default, v4 with spz_version 4; v2/v3/v4 input). SPZ, .compressed.ply and .splat are lossy; the reply lists warnings. .sog, .ksplat and .glb need the separate program splat-transform; if it is not installed the call fails with error_type needs_download, and only allow_download=true (ask the user first) downloads and runs the pinned npm package. Refuses to overwrite unless overwrite=true.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -255,7 +255,7 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_mesh",
-            "description": "Write a GLB, binary STL or 3MF mesh from a splat file in Y-up coordinates, with a watertight/manifold check. mode='box' (default) writes a bounding-box collider; mode='surface' writes a closed voxel-hull surface mesh from splats above min_opacity. Generated locally, not Marble's downloaded collider.",
+            "description": "Write a GLB, binary STL or 3MF mesh from a splat file in Y-up coordinates, with a watertight/manifold check. mode='box' (default) writes a bounding-box collider; mode='surface' writes a rough closed mesh of small cubes from splats above min_opacity; it may hold loose parts. For 3D printing one unit is one millimetre (set scale) and Y is up, while printing programs use Z up. Generated locally, not Marble's downloaded collider.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

@@ -75,7 +75,7 @@ enum Cmd {
         #[arg(long)]
         overwrite: bool,
     },
-    /// Render a PNG still on the GPU.
+    /// Render a PNG on the GPU, or a numbered sequence of them.
     Render {
         #[arg(long)]
         input: String,
@@ -89,6 +89,24 @@ enum Cmd {
         yaw_deg: f64,
         #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
         pitch_deg: f64,
+        #[arg(long, default_value_t = 60.0)]
+        fov_deg: f64,
+        /// 1 shows the whole scene, smaller is closer.
+        #[arg(long, default_value_t = 1.0)]
+        distance_scale: f64,
+        /// Move what the camera looks at, as x,y,z in scene radii.
+        #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+        pan: Option<Vec<f64>>,
+        /// Number of pictures (1 to 360). The output is a folder then.
+        #[arg(long)]
+        frames: Option<u32>,
+        /// How far the camera turns over all frames.
+        #[arg(long, allow_negative_numbers = true)]
+        sweep_deg: Option<f64>,
+        /// Camera path: JSON list of cameras (inline or @file.json), e.g.
+        /// '[{"yaw_deg":0},{"yaw_deg":90,"distance_scale":0.5}]'.
+        #[arg(long)]
+        keyframes: Option<String>,
         /// Transparent background instead of black.
         #[arg(long)]
         transparent: bool,
@@ -268,15 +286,27 @@ enum Cmd {
         #[arg(long, default_value_t = gaussiancraft_core::serve::DEFAULT_PORT)]
         port: u16,
     },
-    /// Write a GLB box collider from the finite positions in a splat file.
+    /// Write a mesh from a splat file: a box around it, or a rough surface made of small cubes.
     Mesh {
         #[arg(long)]
         input: String,
-        /// Must end in .glb.
+        /// Must end in .glb, .stl or .3mf.
         #[arg(long)]
         output: String,
         #[arg(long)]
         overwrite: bool,
+        /// box or surface.
+        #[arg(long, default_value = "box")]
+        mode: String,
+        /// surface: cubes along the longest side, 8 to 128 (default 32).
+        #[arg(long)]
+        resolution: Option<u32>,
+        /// surface: leave out splats fainter than this, 0 to 1 (default 0.1).
+        #[arg(long)]
+        min_opacity: Option<f64>,
+        /// Size factor. One unit is one millimetre in .stl and .3mf.
+        #[arg(long, default_value_t = 1.0)]
+        scale: f64,
     },
     /// Tint near-grey splats with a named recipe and write a texturecraft bridge file.
     Recolor {
@@ -485,13 +515,29 @@ fn main() {
             height,
             yaw_deg,
             pitch_deg,
+            fov_deg,
+            distance_scale,
+            pan,
+            frames,
+            sweep_deg,
+            keyframes,
             transparent,
             overwrite,
-        } => run(
-            "render",
-            json!({"input": input, "output": output, "width": width, "height": height,
-                   "yaw_deg": yaw_deg, "pitch_deg": pitch_deg, "transparent": transparent, "overwrite": overwrite}),
-        ),
+        } => match keyframes.as_deref().map(read_steps).transpose() {
+            Ok(keyframes) => run(
+                "render",
+                json!({"input": input, "output": output, "width": width, "height": height,
+                   "yaw_deg": yaw_deg, "pitch_deg": pitch_deg, "fov_deg": fov_deg, "distance_scale": distance_scale,
+                   "pan": pan, "frames": frames, "sweep_deg": sweep_deg, "keyframes": keyframes, "transparent": transparent, "overwrite": overwrite}),
+            ),
+            Err(e) => {
+                println!(
+                    "{}",
+                    json!({"success": false, "error": format!("--keyframes is not valid JSON ({e}); use @file.json to avoid shell quoting"), "error_type": "invalid"})
+                );
+                1
+            }
+        },
         Cmd::Merge {
             inputs,
             output,
@@ -601,9 +647,14 @@ fn main() {
             input,
             output,
             overwrite,
+            mode,
+            resolution,
+            min_opacity,
+            scale,
         } => run(
             "mesh",
-            json!({"input": input, "output": output, "overwrite": overwrite}),
+            json!({"input": input, "output": output, "overwrite": overwrite, "mode": mode,
+                   "resolution": resolution, "min_opacity": min_opacity, "scale": scale}),
         ),
         Cmd::Recolor {
             input,

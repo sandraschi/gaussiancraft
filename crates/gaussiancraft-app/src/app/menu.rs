@@ -702,6 +702,79 @@ mod tests {
     }
 
     #[test]
+    fn no_button_of_the_toolbox_is_cut_off() {
+        for (section, labels) in [
+            (
+                Section::Edit,
+                &[
+                    "Add crop step",
+                    "Add prune step",
+                    "Add opacity step",
+                    "Add colour step",
+                    "Add transform step",
+                    "Add reduce step",
+                    "Clear",
+                ][..],
+            ),
+            (
+                Section::Collider,
+                &["Build box collider (GLB)", "Surface mesh (STL)", "Recolor"][..],
+            ),
+        ] {
+            let mut ui = harness(1280.0, 1600.0);
+            ui.state_mut().open_section = Some(section);
+            ui.run_steps(30);
+            let edge = ui.get_by_label_contains("Splat viewport").rect().left();
+            for label in labels {
+                let r = ui.get_by_label(label).rect();
+                assert!(r.right() <= edge, "{label} {r:?} is cut off at {edge}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_new_edit_fields_give_steps_that_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a.ply"), dir.path().join("b.ply"));
+        let r = gaussiancraft_core::dispatch(
+            "synth",
+            &json!({"path": a, "count": 200, "sh_degree": 1}),
+        );
+        assert!(r.is_ok(), "{r:?}");
+        let mut ui = harness(1280.0, 1600.0);
+        ui.state_mut().open_section = Some(Section::Edit);
+        ui.run_steps(30);
+        for (field, text) in [
+            ("Floater radius", "1000"),
+            ("Min neighbors", "3"),
+            ("Opacity scale", "0.5"),
+            ("Exposure", "-1"),
+            ("Hue deg", "20"),
+        ] {
+            let node = ui.get_by_role_and_label(egui::accesskit::Role::TextInput, field);
+            node.focus();
+            node.type_text(text);
+            ui.run_steps(2);
+        }
+        for button in ["Add prune step", "Add opacity step", "Add colour step"] {
+            ui.get_by_label(button).click();
+            ui.run_steps(2);
+        }
+        let steps = ui.state().edit_steps.clone();
+        assert_eq!(
+            steps,
+            [
+                json!({"op": "prune", "floater_radius": 1000.0, "min_neighbors": 3}),
+                json!({"op": "opacity", "scale": 0.5}),
+                json!({"op": "color", "exposure": -1.0, "hue_deg": 20.0}),
+            ]
+        );
+        let r =
+            gaussiancraft_core::dispatch("edit", &json!({"input": a, "output": b, "steps": steps}));
+        assert!(r.is_ok(), "{r:?}");
+    }
+
+    #[test]
     fn enter_runs_the_first_match_of_the_palette() {
         let mut ui = harness(1200.0, 800.0);
         ui.state_mut().open_palette();
