@@ -83,7 +83,9 @@ fn data_folder() -> Pill {
     let written = gaussiancraft_core::datadir::data_dir()
         .map_err(|e| e.to_string())
         .and_then(|dir| {
-            let probe = dir.join(".write-test");
+            // Its own name: another window (or test) may check at the same moment.
+            let me = (std::process::id(), std::thread::current().id());
+            let probe = dir.join(format!(".write-test-{me:?}"));
             std::fs::create_dir_all(&dir)
                 .and_then(|()| std::fs::write(&probe, "gaussiancraft"))
                 .and_then(|()| std::fs::remove_file(&probe))

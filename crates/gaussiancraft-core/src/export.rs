@@ -383,11 +383,13 @@ pub(crate) fn run_with_timeout(
     args: &[String],
     limit: Duration,
 ) -> Result<(Option<i32>, String)> {
-    let mut child = Command::new(exe)
-        .args(args)
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    crate::launch::no_window(&mut cmd);
+    let mut child = cmd
         .spawn()
         .map_err(|e| Error::Io(format!("cannot start {}: {e}", exe.display())))?;
     let mut out = child.stdout.take();

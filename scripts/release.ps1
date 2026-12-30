@@ -66,6 +66,13 @@ function Assert-ProgramVersion {
     if (($answer -split '\s+')[-1] -ne $Expected) { Fail "$name says '$answer', the workspace is $Expected" }
     Write-Ok "$name is $Expected"
 }
+# A program that needs the Visual C++ runtime does not start on a fresh Windows (0.5.0, BUG-141).
+function Assert-StaticRuntime {
+    param([string]$Path)
+    $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path))
+    if ($text -match '(?i)(vcruntime|msvcp)140') { Fail "$(Split-Path -Leaf $Path) needs $($Matches[0]).dll; see .cargo/config.toml" }
+    Write-Ok "$(Split-Path -Leaf $Path) needs no Visual C++ runtime"
+}
 function Need { param([int]$code, [string]$step) if ($code -ne 0) { Fail "$step exited with code $code" } }
 
 # ---- Phase 0: preflight ------------------------------------------------------
@@ -119,7 +126,7 @@ $binDir = Join-Path (Get-CraftTargetDir -RepoRoot $RepoRoot) 'release'
 $app = Join-Path $binDir 'gaussiancraft.exe'
 $cli = Join-Path $binDir 'gaussiancraft-cli.exe'
 foreach ($f in $app, $cli) { if (-not (Test-Path $f)) { Fail "missing build output: $f" } }
-foreach ($f in $app, $cli) { Assert-ProgramVersion $f $Version }
+foreach ($f in $app, $cli) { Assert-ProgramVersion $f $Version; Assert-StaticRuntime $f }
 # Piped, so PowerShell waits for the window program too.
 & $app --smoke | Out-Host; Need $LASTEXITCODE 'gaussiancraft --smoke'
 & $cli status | Out-Null; Need $LASTEXITCODE 'gaussiancraft-cli status'

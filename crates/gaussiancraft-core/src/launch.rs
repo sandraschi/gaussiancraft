@@ -106,6 +106,17 @@ fn set_flags(cmd: &mut Command, _flags: u32) {
 #[cfg(not(any(windows, unix)))]
 fn set_flags(_cmd: &mut Command, _flags: u32) {}
 
+/// For a console program whose output we read: without this Windows opens a
+/// black console window for it, because the desktop app has no console.
+#[cfg(windows)]
+pub(crate) fn no_window(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+}
+
+#[cfg(not(windows))]
+pub(crate) fn no_window(_cmd: &mut Command) {}
+
 /// Opens a URL such as `steam://rungameid/...` with its registered handler.
 #[cfg(windows)]
 pub(crate) fn open_url(url: &str) -> Result<()> {

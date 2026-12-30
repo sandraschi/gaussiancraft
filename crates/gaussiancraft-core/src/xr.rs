@@ -51,15 +51,17 @@ impl XrSession {
     /// Starts XRCraft with `root` as its automation read and write root.
     pub fn start(exe: &Path, root: &Path) -> Result<Self> {
         std::fs::create_dir_all(root)?;
-        let mut child = Command::new(exe)
-            .arg("mcp")
+        let mut cmd = Command::new(exe);
+        cmd.arg("mcp")
             .arg("--automation-read-root")
             .arg(root)
             .arg("--automation-write-root")
             .arg(root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null());
+        crate::launch::no_window(&mut cmd);
+        let mut child = cmd
             .spawn()
             .map_err(|e| Error::Io(format!("cannot start {}: {e}", exe.display())))?;
         let stdin = child

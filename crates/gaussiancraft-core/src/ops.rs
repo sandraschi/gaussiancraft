@@ -205,8 +205,10 @@ fn convert_via_splat_transform(
     cmd_args.push(input.to_string_lossy().into_owned());
     cmd_args.push(output.to_string_lossy().into_owned());
 
-    let out = Command::new(&program)
-        .args(&cmd_args)
+    let mut cmd = Command::new(&program);
+    cmd.args(&cmd_args);
+    crate::launch::no_window(&mut cmd);
+    let out = cmd
         .output()
         .map_err(|e| Error::Io(format!("failed to run {}: {e}", program.display())))?;
     if !out.status.success() {
