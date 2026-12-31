@@ -1,11 +1,26 @@
 # Build log - GaussianCraft (formerly SplatCraft)
 
 What went wrong while building releases, and what was changed. Newest first.
-## 0.5.2 - 2026-12-30 (built, not published)
+## Unreleased - 2026-12-31: the picture tests on GitHub
 
+- **Windows took 41 of 60 minutes for `splat-view`** (28 the day before), and two runs were cut off at the limit. Without
+  Vulkan, wgpu compiles shaders with Microsoft's old compiler (FXC). wgpu keeps compiled shaders per device, and
+  `open_gpu()` opened a new device for every picture. Now all pictures share one; a lost device is replaced.
+  How much time that saves on GitHub is known only after the next run there.
+- **DirectX 12 without Vulkan is not good for users either.** Measured here with `WGPU_BACKEND=dx12`: with FXC, no scene can
+  be prepared on this PC (RTX 4090 and software renderer: "The parameter is incorrect", 0x80070057; cause not found). With
+  `dxcompiler.dll` (DXC) on the PATH both work, in seconds. Not changed: shipping DXC is a decision about the release.
+- **Linux: `splat-view` crashes now and then on GitHub** (SIGSEGV, 2 of 5 runs, Mesa 26.2.4). Cause not found. Not
+  reproduced with Mesa 25.2.8 in WSL (43 runs of the old code).
+
+## 0.5.2 - 2026-12-30 (published 2026-12-31)
+
+- **Published** at 02:34 UTC on 2026-12-31, tag `v0.5.2` on `568922e`. The Linux package (built from the tag) and
+  `SHA256SUMS.txt` were added later that day; the Windows files were not replaced. All seven files were downloaded again
+  and match the list. The Windows files were tested on this PC only: Windows Sandbox did not start that day (0x80070005).
 - **Reason:** the chat, the LLM settings and `llm status` opened a console window for `curl` and `nvidia-smi`. Fixed in the
   shared code: aicraft `02c58fa` (`process::quiet_command`, four places, a test keeps it so), craft-biz `26017bf`.
-- **Built from** `860f3e6` in clean clones: Windows with `scripts/release.ps1 -SkipGates`, Linux with
+- **First built from** `860f3e6` in clean clones: Windows with `scripts/release.ps1 -SkipGates`, Linux with
   `scripts/package-linux.sh` in WSL. Before that all 7 steps of `xtask ci`: 277 passed, 0 failed, 11 ignored.
 - **Windows Sandbox:** all checks of 0.5.1 again, and `llm status` and `llm test` started without a console: 0.5.1 shows a
   window for `curl.exe` (control), 0.5.2 none. `nvidia-smi` is not in the sandbox; it is started by the same function.

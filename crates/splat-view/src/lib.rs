@@ -13,7 +13,8 @@ pub mod path;
 
 use std::fmt;
 use std::io::Cursor;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 
 use splat_formats::{ply, Coords, Splats};
 use wgpu::util::DeviceExt;
@@ -455,8 +456,33 @@ fn far_to_near(positions: &[Vec3], camera: &gs::Camera) -> Vec<u32> {
     order.into_iter().map(|(_, i)| i).collect()
 }
 
+struct Gpu {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    /// Set when the driver drops the device, for example after a driver update.
+    lost: Arc<AtomicBool>,
+}
+
+/// The device all pictures share. Compiled shaders belong to a device, and compiling them
+/// again for every picture took minutes on Windows machines without Vulkan.
+struct SharedGpu(Mutex<Option<Arc<Gpu>>>);
+
+static GPU: SharedGpu = SharedGpu(Mutex::new(None));
+
+impl SharedGpu {
+    fn get(&self) -> Result<Arc<Gpu>, ViewError> {
+        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(gpu) = slot.as_ref().filter(|g| !g.lost.load(Ordering::Relaxed)) {
+            return Ok(Arc::clone(gpu));
+        }
+        let gpu = Arc::new(open_gpu()?);
+        *slot = Some(Arc::clone(&gpu));
+        Ok(gpu)
+    }
+}
+
 /// The strongest graphics card, with everything it can do switched on.
-fn open_gpu() -> Result<(wgpu::Device, wgpu::Queue), ViewError> {
+fn open_gpu() -> Result<Gpu, ViewError> {
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -466,12 +492,20 @@ fn open_gpu() -> Result<(wgpu::Device, wgpu::Queue), ViewError> {
         apply_limit_buckets: false,
     }))
     .map_err(|e| ViewError::NoGpu(e.to_string()))?;
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("gaussiancraft render"),
         required_limits: adapter.limits(),
         ..Default::default()
     }))
-    .map_err(|e| ViewError::Gpu(e.to_string()))
+    .map_err(|e| ViewError::Gpu(e.to_string()))?;
+    let lost = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&lost);
+    device.set_device_lost_callback(move |_, _| flag.store(true, Ordering::Relaxed));
+    Ok(Gpu {
+        device,
+        queue,
+        lost,
+    })
 }
 
 /// Render a sequence of camera views of one splat set, uploading the scene to
@@ -517,11 +551,12 @@ fn sequence_with<E: From<ViewError>>(
             return Err(ViewError::Input("camera parameters out of range".into()).into());
         }
     }
-    let (device, queue) = open_gpu()?;
+    let gpu = GPU.get()?;
+    let (device, queue) = (&gpu.device, &gpu.queue);
 
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let mut scene =
-        LiveScene::with_sort(&device, &queue, format, splats, opts.gaussian_scale, on_cpu)?;
+        LiveScene::with_sort(device, queue, format, splats, opts.gaussian_scale, on_cpu)?;
 
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("target"),
@@ -548,7 +583,7 @@ fn sequence_with<E: From<ViewError>>(
     });
 
     for cam in views {
-        scene.set_view(&queue, cam, [opts.width, opts.height]);
+        scene.set_view(queue, cam, [opts.width, opts.height]);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("render"),
         });
@@ -779,18 +814,48 @@ mod tests {
         );
     }
 
+    /// Compiled shaders belong to the device. A new device per picture compiled them again
+    /// each time, which took minutes on Windows machines without Vulkan.
+    #[test]
+    fn pictures_share_one_device() {
+        let (first, second) = match (GPU.get(), GPU.get()) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(ViewError::NoGpu(m)), _) => return eprintln!("skipped, no GPU: {m}"),
+            other => panic!("{:?} {:?}", other.0.err(), other.1.err()),
+        };
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "each picture opened its own device"
+        );
+    }
+
+    #[test]
+    fn a_lost_device_is_replaced() {
+        let shared = SharedGpu(Mutex::new(None));
+        let first = match shared.get() {
+            Ok(g) => g,
+            Err(ViewError::NoGpu(m)) => return eprintln!("skipped, no GPU: {m}"),
+            Err(e) => panic!("{e}"),
+        };
+        first.device.destroy();
+        let _ = first.device.poll(wgpu::PollType::wait_indefinitely());
+        let second = shared.get().unwrap();
+        assert!(!Arc::ptr_eq(&first, &second), "the lost device was reused");
+    }
+
     /// The sort works in whole blocks. Entries past the end of the list of splat numbers
     /// would hit the last real one on macOS, which lost up to three splats per picture.
     #[test]
     fn the_list_of_splat_numbers_holds_whole_sort_blocks() {
-        let (device, queue) = match open_gpu() {
+        let gpu = match GPU.get() {
             Ok(g) => g,
             Err(ViewError::NoGpu(m)) => return eprintln!("skipped, no GPU: {m}"),
             Err(e) => panic!("{e}"),
         };
         let format = wgpu::TextureFormat::Rgba8Unorm;
         for n in [1, 3000, SORT_BLOCK as usize, SORT_BLOCK as usize + 1] {
-            let scene = LiveScene::new(&device, &queue, format, &synthetic(n, 0, 5), 1.0).unwrap();
+            let scene =
+                LiveScene::new(&gpu.device, &gpu.queue, format, &synthetic(n, 0, 5), 1.0).unwrap();
             // The library rounds its own buffer of sort keys up, with room for four per splat.
             let keys = scene.viewer.gaussians_depth_buffer.buffer().size() / 4;
             let numbers = scene.viewer.indirect_indices_buffer.buffer().size();

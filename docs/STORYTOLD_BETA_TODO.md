@@ -1,10 +1,10 @@
 # Storytold Beta Readiness TODO - GaussianCraft
 
 **Target:** https://getartcraft.com/beta (four fields: app name, email, repo, description)
-**First audited:** 2026-11-21 (11.5k LOC, 128 tests). **State below:** 2026-12-30, version 0.5.1.
+**First audited:** 2026-11-21 (11.5k LOC, 128 tests). **State below:** 2026-12-31, version 0.5.2.
 **Reference:** `mcp-central-docs/integrations/storytold-artcraft/BETA_CANDIDATES.md`
 
-**Status 2026-12-30** (version 0.5.1 is published: https://github.com/sandraschi/gaussiancraft/releases/tag/v0.5.1):
+**Status 2026-12-31** (version 0.5.2 is published: https://github.com/sandraschi/gaussiancraft/releases/tag/v0.5.2):
 
 - **Closed:**
   - the programs report the version of the release; the release script checks it;
@@ -16,7 +16,7 @@
   - an agent cannot leave its two folders through links or special names;
   - our own `.splat` reader and writer, pictures with a transparent background, an app icon.
 - **Still open:**
-  - Submit (Sandra). The GitHub repository was renamed on 2026-12-26 and 0.5.1 published on 2026-12-30;
+  - Submit (Sandra). The GitHub repository was renamed on 2026-12-26 and 0.5.2 published on 2026-12-31;
   - other repositories and MCP client configurations that name the old program;
   - a first full local training run;
   - a PC without the development tools, a screen reader check, the window on Linux and macOS;
@@ -45,7 +45,7 @@ also uses the old name.) Programs, crates, installer, app id and texts are renam
 
 ## Decisions only Sandra can make
 
-- Done: the GitHub repository is renamed, 0.5.1 is released.
+- Done: the GitHub repository is renamed, 0.5.2 is released.
 - Whether the 0.4.0 release, whose programs report 0.3.0, gets a note.
 - Whether to add a release workflow for macOS and Linux packages.
 - Email and Submit.
