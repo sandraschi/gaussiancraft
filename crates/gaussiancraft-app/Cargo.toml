@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 gaussiancraft-core = { path = "../gaussiancraft-core" }
 splat-view = { path = "../splat-view" }
+serde = { workspace = true }
 serde_json = { workspace = true }
 eframe = { version = "0.37", features = ["wgpu"] }
 # Shared craft UI kit (skins). Git dependency, pinned, without the gantt
@@ -21,6 +22,10 @@ eframe = { version = "0.37", features = ["wgpu"] }
 egui_commonmark = { version = "0.26", default-features = false }
 rfd = "0.17"
 craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", rev = "26017bf1ffeab0d6e1181fa08506a5e0d146cef1", default-features = false }
+
+# Plays the sounds of a stage. On Linux it would need the ALSA headers to build.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }

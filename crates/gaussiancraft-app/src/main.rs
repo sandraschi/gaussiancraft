@@ -136,6 +136,8 @@ fn main() {
     };
     let mut options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
+        // Solid things among the splats need one; 32 bits is splat_view::DEPTH_FORMAT.
+        depth_buffer: 32,
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("GaussianCraft")
             .with_icon(icon())

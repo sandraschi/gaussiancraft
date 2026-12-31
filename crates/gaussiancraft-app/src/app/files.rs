@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui;
+use gaussiancraft_core::stage::model as stage_model;
 use serde_json::json;
 use splat_view::{LiveScene, View};
 
@@ -24,13 +25,18 @@ pub(super) enum Pick {
     Folder,
     SaveSplat,
     SavePng,
+    OpenModel,
+    OpenSound,
+    OpenStage,
+    SaveStage,
+    SaveFilm,
 }
 
 fn text(p: PathBuf) -> String {
     p.to_string_lossy().into_owned()
 }
 
-fn dialog(kind: Pick, near: &str) -> Option<String> {
+pub(super) fn dialog(kind: Pick, near: &str) -> Option<String> {
     let d = rfd::FileDialog::new();
     let here = Path::new(near);
     let d = match here.parent().filter(|p| p.is_dir()) {
@@ -57,6 +63,20 @@ fn dialog(kind: Pick, near: &str) -> Option<String> {
         Pick::SavePng => d
             .add_filter("PNG picture", &["png"])
             .set_file_name(format!("{stem}.png"))
+            .save_file(),
+        Pick::OpenModel => d.add_filter("Model", &["glb"]).pick_file(),
+        Pick::OpenSound => d
+            .add_filter("Sound", stage_model::SOUNDS)
+            .add_filter("Sound of a video", VIDEOS)
+            .pick_file(),
+        Pick::OpenStage => d.add_filter("Stage", &["json"]).pick_file(),
+        Pick::SaveStage => d
+            .add_filter("Stage", &["json"])
+            .set_file_name(format!("{stem}-stage.json"))
+            .save_file(),
+        Pick::SaveFilm => d
+            .add_filter("MP4 film", &["mp4"])
+            .set_file_name(format!("{stem}.mp4"))
             .save_file(),
     }
     .map(text)
@@ -256,6 +276,7 @@ impl SplatApp {
         if let Some(rs) = frame.wgpu_render_state() {
             rs.renderer.write().callback_resources.remove::<LiveScene>();
         }
+        self.stage.close();
         self.loading = None;
         self.loaded = None;
         self.last_inspect = None;

@@ -11,10 +11,13 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
+mod audio;
 mod dialogs;
 mod files;
 mod inspector;
 mod menu;
+mod stage_panel;
+mod stage_view;
 mod toolbox;
 mod welcome;
 mod work;
@@ -24,7 +27,7 @@ use craft_biz_ui::skins::{self, SkinId, SkinState};
 use eframe::{egui, egui_wgpu, wgpu};
 use gaussiancraft_core::{dispatch, error_json};
 use serde_json::{json, Value};
-use splat_view::{LiveScene, View};
+use splat_view::{Extras, LiveScene, View};
 
 use crate::help::HelpBrowser;
 use crate::panels::board::{BoardAction, BoardState};
@@ -130,7 +133,14 @@ pub struct SplatApp {
     show_worlds: bool,
     show_library: bool,
     show_media: bool,
+    show_stage: bool,
     open_section: Option<Section>,
+    /// What was placed in the open world, and moving through it.
+    stage: stage_view::StageView,
+    /// Only the world, on the whole screen (F11).
+    presenting: bool,
+    /// What the window was last told.
+    full_screen: bool,
     // Work on threads.
     job: Option<work::Job>,
     loading: Option<work::Loading>,
@@ -143,6 +153,8 @@ pub struct SplatApp {
     scene_path: String,
     /// `path` is to be loaded on the next frame.
     pending_open: bool,
+    /// A portal was walked through: go on walking on the other side.
+    arrive_walking: bool,
     /// `--screenshot` run in progress.
     shot: Option<Shot>,
     viewport_note: String,
@@ -235,7 +247,11 @@ impl Default for SplatApp {
             show_worlds: true,
             show_library: true,
             show_media: false,
+            show_stage: true,
             open_section: None,
+            stage: stage_view::StageView::default(),
+            presenting: false,
+            full_screen: false,
             job: None,
             loading: None,
             ask_download: None,
@@ -243,6 +259,7 @@ impl Default for SplatApp {
             loaded: None,
             scene_path: String::new(),
             pending_open: false,
+            arrive_walking: false,
             shot: None,
             viewport_note: String::new(),
             last_inspect: None,
@@ -537,6 +554,7 @@ impl SplatApp {
                        "yaw_deg": self.view.yaw_deg, "pitch_deg": self.view.pitch_deg,
                        "fov_deg": self.view.fov_deg, "distance_scale": self.view.distance_scale,
                        "pan": self.view.pan,
+                       "stage": true,
                        "transparent": self.render_transparent, "overwrite": overwrite}),
             );
         }
@@ -686,12 +704,13 @@ impl SplatApp {
 struct SplatCallback {
     view: View,
     size_px: [u32; 2],
+    extras: Extras,
 }
 
 impl egui_wgpu::CallbackTrait for SplatCallback {
     fn prepare(
         &self,
-        _device: &wgpu::Device,
+        device: &wgpu::Device,
         queue: &wgpu::Queue,
         _screen: &egui_wgpu::ScreenDescriptor,
         encoder: &mut wgpu::CommandEncoder,
@@ -699,6 +718,7 @@ impl egui_wgpu::CallbackTrait for SplatCallback {
     ) -> Vec<wgpu::CommandBuffer> {
         if let Some(scene) = resources.get_mut::<LiveScene>() {
             scene.set_view(queue, &self.view, self.size_px);
+            scene.set_extras(device, queue, &self.view, self.size_px, &self.extras);
             scene.encode_compute(encoder);
         }
         Vec::new()
@@ -831,6 +851,11 @@ impl SplatApp {
                 },
             )
         });
+        if self.stage.walking {
+            self.walk_keys(ui);
+            return;
+        }
+        let before = self.view;
         let step = 5.0;
         let pan_step = 0.05;
         let fly_step = 0.12;
@@ -911,6 +936,42 @@ impl SplatApp {
         if home {
             self.view = View::default();
         }
+        if self.view != before {
+            self.stage.hands_on();
+        }
+    }
+
+    /// Held keys walk; the arrows turn and nod.
+    fn walk_keys(&mut self, ui: &egui::Ui) {
+        use egui::Key;
+        let (way, turn, fast, dt) = ui.input(|i| {
+            let free = !i.modifiers.command && !i.modifiers.ctrl && !i.modifiers.alt;
+            let held = |plus: Key, minus: Key| {
+                f32::from(i8::from(free && i.key_down(plus)) - i8::from(free && i.key_down(minus)))
+            };
+            let way = [
+                held(Key::W, Key::S),
+                held(Key::D, Key::A),
+                held(Key::E, Key::Q),
+            ];
+            let turn = [
+                held(Key::ArrowRight, Key::ArrowLeft),
+                held(Key::ArrowUp, Key::ArrowDown),
+            ];
+            (way, turn, i.modifiers.shift, i.stable_dt.min(0.1))
+        });
+        if turn != [0.0; 2] {
+            let eye = self.stage.eye(&self.view);
+            self.view.yaw_deg += turn[0] * 90.0 * dt;
+            self.view.pitch_deg = (self.view.pitch_deg + turn[1] * 60.0 * dt).clamp(-89.0, 89.0);
+            self.stage.turned(&mut self.view, eye);
+        }
+        if way != [0.0; 3] {
+            self.stage.walk(&mut self.view, way, fast, dt);
+        }
+        if way != [0.0; 3] || turn != [0.0; 2] {
+            ui.ctx().request_repaint();
+        }
     }
 
     fn viewport(&mut self, ui: &mut egui::Ui) {
@@ -925,7 +986,7 @@ impl SplatApp {
                 format!("Splat viewport, {state}"),
             );
             info.hint_text = Some(
-                "Arrows orbit, Shift+arrows pan, WASD/QE fly, plus and minus zoom, Home resets"
+                "Arrows orbit, Shift+arrows pan, WASD/QE fly, plus and minus zoom, Home resets, G walks"
                     .into(),
             );
             info
@@ -959,13 +1020,24 @@ impl SplatApp {
             ui.painter().galley(at, text, egui::Color32::WHITE);
             return;
         }
-        if resp.dragged() {
+        let ppp = ui.pixels_per_point();
+        let size_px = [
+            (rect.width() * ppp).round().max(1.0) as u32,
+            (rect.height() * ppp).round().max(1.0) as u32,
+        ];
+        if resp.dragged() && resp.drag_delta() != egui::Vec2::ZERO {
+            self.stage.hands_on();
             let d = resp.drag_delta();
             let shift = ui.input(|i| i.modifiers.shift);
             let panning = resp.dragged_by(egui::PointerButton::Middle)
                 || resp.dragged_by(egui::PointerButton::Secondary)
                 || (resp.dragged_by(egui::PointerButton::Primary) && shift);
-            if panning {
+            if self.stage.walking {
+                let eye = self.stage.eye(&self.view);
+                self.view.yaw_deg += d.x * 0.25;
+                self.view.pitch_deg = (self.view.pitch_deg - d.y * 0.25).clamp(-89.0, 89.0);
+                self.stage.turned(&mut self.view, eye);
+            } else if panning {
                 let h = rect.height().max(1.0);
                 self.view.pan_screen(d.x / h, d.y / h);
             } else {
@@ -973,29 +1045,42 @@ impl SplatApp {
                 self.view.pitch_deg = (self.view.pitch_deg - d.y * 0.4).clamp(-89.0, 89.0);
             }
         }
-        if resp.hovered() {
+        if resp.hovered() && !self.stage.walking {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
             if scroll != 0.0 {
+                self.stage.hands_on();
                 self.view.distance_scale =
                     (self.view.distance_scale * (-scroll * 0.002).exp()).clamp(0.05, 20.0);
             }
         }
-        if resp.double_clicked() {
-            self.view = View::default();
+        if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) {
+            let at = (p - rect.min) / rect.size();
+            let at = [at.x, at.y];
+            if resp.double_clicked() && self.stage.next_click.is_none() {
+                if !self.stage.enter_portal(&self.view, size_px, at) && !self.stage.walking {
+                    self.stage.hands_on();
+                    self.view = View::default();
+                }
+            } else {
+                self.stage.click(&self.view, size_px, at);
+            }
         }
         self.viewport_keys(ui, &resp);
-        let ppp = ui.pixels_per_point();
-        let size_px = [
-            (rect.width() * ppp).round().max(1.0) as u32,
-            (rect.height() * ppp).round().max(1.0) as u32,
-        ];
+        self.stage.tick(ui.ctx(), &mut self.view);
+        let extras = self.stage.extras(&self.view, !self.presenting);
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(
             rect,
             SplatCallback {
                 view: self.view,
                 size_px,
+                extras,
             },
         ));
+        self.stage.overlay(ui, rect, &self.view, size_px);
+        if let Some(target) = self.stage.go_to.take() {
+            self.arrive_walking = self.stage.walking;
+            self.open_path(target);
+        }
     }
 
     /// The chat sits at the right edge, outside the inspector.
@@ -1085,6 +1170,16 @@ impl eframe::App for SplatApp {
 
         self.take_drop(&ctx);
         self.shortcuts(&ctx, frame);
+        if self.presenting != self.full_screen {
+            self.full_screen = self.presenting;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.presenting));
+        }
+        if self.presenting {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| self.viewport(ui));
+            return;
+        }
         self.menu_bar(ui, frame);
         self.dialogs(&ctx, frame);
         self.welcome_screen(&ctx);
@@ -1326,6 +1421,10 @@ mod tests {
             include_str!("app/files.rs"),
             include_str!("app/inspector.rs"),
             include_str!("app/menu.rs"),
+            include_str!("app/audio.rs"),
+            include_str!("app/stage_overlay.rs"),
+            include_str!("app/stage_panel.rs"),
+            include_str!("app/stage_view.rs"),
             include_str!("app/toolbox.rs"),
             include_str!("app/welcome.rs"),
             include_str!("app/work.rs"),

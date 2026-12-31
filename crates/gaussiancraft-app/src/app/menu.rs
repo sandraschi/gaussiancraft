@@ -25,6 +25,10 @@ pub(super) const COMMANDS: &[(&str, &str)] = &[
     ("mesh", "Write a box collider (GLB)"),
     ("recolor", "Tint near-grey splats"),
     ("reset camera", "Back to the first view"),
+    ("walk", "Walk through the scene, or stop walking (G)"),
+    ("tour", "Play the tour of the saved views, or stop it (T)"),
+    ("film", "Save the tour as a film (MP4)"),
+    ("full screen", "Only the scene, on the whole screen (F11)"),
     ("train plan", "Show what a training run would do"),
     ("train list", "List training jobs"),
     ("engines", "Look for the separate programs"),
@@ -70,7 +74,17 @@ impl SplatApp {
             "merge" => self.do_merge(),
             "mesh" => self.do_mesh(),
             "recolor" => self.do_recolor(),
-            "reset camera" => self.view = View::default(),
+            "reset camera" => self.reset_camera(),
+            "walk" | "tour" | "full screen" if !self.stage.is_open() => {
+                self.status_text = "Open a splat first (File > Open)".to_string();
+            }
+            "walk" => {
+                let on = !self.stage.walking;
+                self.stage.set_walking(on, &mut self.view);
+            }
+            "tour" => self.toggle_tour(),
+            "film" => self.do_film(),
+            "full screen" => self.presenting = true,
             "train plan" => self.train("plan"),
             "train list" => self.train("list"),
             "engines" => self.do_engines(),
@@ -82,6 +96,12 @@ impl SplatApp {
             "close" => self.close_scene(frame),
             _ => {}
         }
+    }
+
+    fn reset_camera(&mut self) {
+        self.stage.hands_on();
+        self.stage.walking = false;
+        self.view = View::default();
     }
 
     fn train(&mut self, action: &str) {
@@ -215,6 +235,7 @@ impl SplatApp {
         self.show_train = true;
         self.show_worlds = true;
         self.show_library = true;
+        self.show_stage = true;
     }
 
     pub(super) fn menu_bar(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -222,7 +243,7 @@ impl SplatApp {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button("File", |ui| self.file_menu(ui, frame));
                 ui.menu_button("Edit", |ui| self.edit_menu(ui));
-                ui.menu_button("View", |ui| self.view_menu(ui));
+                ui.menu_button("View", |ui| self.view_menu(ui, frame));
                 ui.menu_button("Insert", |ui| self.insert_menu(ui));
                 ui.menu_button("Modify", |ui| self.modify_menu(ui));
                 ui.menu_button("Commands", |ui| self.commands_menu(ui));
@@ -334,10 +355,11 @@ impl SplatApp {
         }
     }
 
-    fn view_menu(&mut self, ui: &mut egui::Ui) {
+    fn view_menu(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         ui.checkbox(&mut self.show_viewport, "3D Viewport");
         ui.checkbox(&mut self.show_toolbox, "Toolbox");
         ui.checkbox(&mut self.show_inspector, "Inspector");
+        ui.checkbox(&mut self.show_stage, "Stage Panel");
         ui.checkbox(&mut self.show_engines, "Programs Panel");
         ui.checkbox(&mut self.show_train, "Training Jobs Panel");
         ui.checkbox(&mut self.show_library, "Library Panel");
@@ -354,8 +376,19 @@ impl SplatApp {
         }
         ui.separator();
         if ui.button("Reset Camera (Home)").clicked() {
-            self.view = View::default();
+            self.reset_camera();
             ui.close();
+        }
+        for (label, id) in [
+            ("Walk (G)", "walk"),
+            ("Tour (T)", "tour"),
+            ("Film (MP4)...", "film"),
+            ("Full Screen (F11)", "full screen"),
+        ] {
+            if ui.button(label).clicked() {
+                ui.close();
+                self.run_command(id, frame);
+            }
         }
         ui.menu_button("Skin", |ui| {
             for skin in SkinId::ALL {
@@ -584,8 +617,19 @@ impl SplatApp {
             let topic = self.help_topic_in_front();
             self.help.open_at(topic);
         }
+        if pressed(Modifiers::NONE, Key::F11) {
+            self.presenting = !self.presenting && self.stage.is_open();
+        }
         // A text field undoes its own typing.
         if !ctx.egui_wants_keyboard_input() {
+            for (key, id) in [(Key::G, "walk"), (Key::T, "tour")] {
+                if self.stage.is_open() && pressed(Modifiers::NONE, key) {
+                    self.run_command(id, frame);
+                }
+            }
+            if self.stage.is_open() && pressed(Modifiers::NONE, Key::M) {
+                self.stage.sound_on = !self.stage.sound_on;
+            }
             if pressed(Modifiers::COMMAND, Key::Z) {
                 self.undo();
             }
@@ -594,7 +638,14 @@ impl SplatApp {
             }
         }
         if !self.welcome.open && ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.active_dialog = None;
+            // One thing at a time: a click that is waited for, the full screen.
+            if self.stage.next_click.take().is_some() {
+                self.stage.measured.clear();
+            } else if self.presenting {
+                self.presenting = false;
+            } else {
+                self.active_dialog = None;
+            }
         }
     }
 

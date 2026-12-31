@@ -57,6 +57,9 @@ impl SplatApp {
                 ui.label("Inspect shows count, size and colour data.");
             }
         });
+        if self.show_stage {
+            card_frame(ui, |ui| self.stage_panel(ui));
+        }
         if self.show_engines {
             card_frame(ui, |ui| {
                 ui.label(egui::RichText::new("Separate programs").strong());

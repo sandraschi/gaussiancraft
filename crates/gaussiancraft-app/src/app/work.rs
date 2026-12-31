@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use eframe::{egui, wgpu};
 use gaussiancraft_core::{dispatch, Error};
 use serde_json::{json, Value};
-use splat_view::{LiveScene, View};
+use splat_view::{LiveScene, Points, View};
 
 use super::SplatApp;
 
@@ -21,7 +21,7 @@ pub(super) struct Job {
 
 enum LoadStep {
     Stage(&'static str),
-    Ready(Box<LiveScene>),
+    Ready(Box<LiveScene>, Points),
     Failed(Error),
 }
 
@@ -36,12 +36,18 @@ pub(super) struct Loading {
 /// The parts of the renderer a thread needs to upload a scene.
 type Gpu = (wgpu::Device, wgpu::Queue, wgpu::TextureFormat);
 
-fn load(path: &str, gpu: Option<Gpu>, tell: &mpsc::Sender<LoadStep>) -> Result<LiveScene, Error> {
+fn load(
+    path: &str,
+    gpu: Option<Gpu>,
+    tell: &mpsc::Sender<LoadStep>,
+) -> Result<(LiveScene, Points), Error> {
     let splats = gaussiancraft_core::load_splats(path)?;
     let (device, queue, format) =
         gpu.ok_or_else(|| Error::Unsupported("there is no graphics adapter to draw with".into()))?;
     let _ = tell.send(LoadStep::Stage("sending it to the graphics card"));
-    LiveScene::new(&device, &queue, format, &splats, 1.0).map_err(|e| Error::Io(e.to_string()))
+    let scene = LiveScene::new(&device, &queue, format, &splats, 1.0)
+        .map_err(|e| Error::Io(e.to_string()))?;
+    Ok((scene, Points::of(&splats)))
 }
 
 impl SplatApp {
@@ -58,7 +64,7 @@ impl SplatApp {
         let path = self.path.clone();
         std::thread::spawn(move || {
             let step = match load(&path, gpu, &tx) {
-                Ok(scene) => LoadStep::Ready(Box::new(scene)),
+                Ok((scene, points)) => LoadStep::Ready(Box::new(scene), points),
                 Err(e) => LoadStep::Failed(e),
             };
             let _ = tx.send(step);
@@ -91,8 +97,9 @@ impl SplatApp {
         let path = std::mem::take(&mut l.path);
         self.loading = None;
         match step {
-            LoadStep::Ready(scene) => {
+            LoadStep::Ready(scene, points) => {
                 let count = scene.count();
+                self.stage.open(&path, scene.framing(), points);
                 if let Some(rs) = frame.wgpu_render_state() {
                     rs.renderer.write().callback_resources.insert(*scene);
                 }
@@ -104,6 +111,13 @@ impl SplatApp {
                 } else {
                     View::default()
                 };
+                if std::mem::take(&mut self.arrive_walking) {
+                    // The first saved view is where one arrives.
+                    if let Some(v) = self.stage.stage.views.first() {
+                        self.view = v.view();
+                    }
+                    self.stage.set_walking(true, &mut self.view);
+                }
                 self.viewport_note.clear();
                 let name = std::path::Path::new(&path)
                     .file_name()
