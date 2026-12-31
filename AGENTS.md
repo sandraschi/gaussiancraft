@@ -130,7 +130,7 @@ The MCP server and the app's chat share one tool table, `gaussiancraft_core::too
 action must be classified in `tools::reads_only` (when in doubt: not read-only, so the chat asks
 first); anything that spends credits or cannot be undone needs a `tools::confirm_note`. The chat
 dock and the LLM settings come from `craft_biz_ui::chat`; extend them there, not here.
-Ops: status, engine_status, inspect, convert, synth, edit, merge, render, worlds, library, prompts, settings, train, sharp, mesh, recolor, recipe, trellis, export, serve, hub, paintings, plex, board, diagnostics, llm.
+Ops: status, engine_status, inspect, convert, synth, edit, merge, render, stage, worlds, library, prompts, settings, train, sharp, mesh, recolor, recipe, trellis, export, serve, hub, paintings, plex, board, diagnostics, llm.
 
 Coordinate frames when handing data to other apps: GaussianCraft writes PLY in RDF (Y down);
 glTF and Marble's collider GLB are Y up (RUB). `mesh` builds its box in glTF's frame.

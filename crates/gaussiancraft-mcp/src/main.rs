@@ -110,8 +110,20 @@ enum Cmd {
         /// Transparent background instead of black.
         #[arg(long)]
         transparent: bool,
+        /// Also draw what was placed in this world (see `stage`).
+        #[arg(long)]
+        stage: bool,
+        /// With --stage: the moment that films and figures show.
+        #[arg(long, default_value_t = 0.0)]
+        at_seconds: f64,
         #[arg(long)]
         overwrite: bool,
+    },
+    /// Pictures, video screens, figures, portals, sounds and notes in a world, its
+    /// sky and weather, saved views, tour and film. `{"action":"kinds"}` shows what there is.
+    Stage {
+        #[arg(long)]
+        args: String,
     },
     /// Merge several splat files into one.
     Merge {
@@ -522,13 +534,16 @@ fn main() {
             sweep_deg,
             keyframes,
             transparent,
+            stage,
+            at_seconds,
             overwrite,
         } => match keyframes.as_deref().map(read_steps).transpose() {
             Ok(keyframes) => run(
                 "render",
                 json!({"input": input, "output": output, "width": width, "height": height,
                    "yaw_deg": yaw_deg, "pitch_deg": pitch_deg, "fov_deg": fov_deg, "distance_scale": distance_scale,
-                   "pan": pan, "frames": frames, "sweep_deg": sweep_deg, "keyframes": keyframes, "transparent": transparent, "overwrite": overwrite}),
+                   "pan": pan, "frames": frames, "sweep_deg": sweep_deg, "keyframes": keyframes, "transparent": transparent,
+                   "stage": stage, "at_seconds": at_seconds, "overwrite": overwrite}),
             ),
             Err(e) => {
                 println!(
@@ -558,6 +573,16 @@ fn main() {
         },
         Cmd::Library { args } => match read_steps(&args) {
             Ok(v) => run("library", v),
+            Err(e) => {
+                println!(
+                    "{}",
+                    json!({"success": false, "error": format!("--args is not valid JSON ({e}); use @file.json to avoid shell quoting"), "error_type": "invalid"})
+                );
+                1
+            }
+        },
+        Cmd::Stage { args } => match read_steps(&args) {
+            Ok(v) => run("stage", v),
             Err(e) => {
                 println!(
                     "{}",

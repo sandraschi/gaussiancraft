@@ -143,6 +143,7 @@ mod tests {
                 "splat_edit",
                 "splat_merge",
                 "splat_render",
+                "splat_stage",
                 "splat_train",
                 "splat_engine_status",
                 "splat_synth",

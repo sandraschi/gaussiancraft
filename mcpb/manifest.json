@@ -50,6 +50,7 @@
     { "name": "splat_edit", "description": "Ordered crop, prune, transform and reduce_sh steps, written to a new file." },
     { "name": "splat_merge", "description": "Merge 2 to 64 splat files." },
     { "name": "splat_render", "description": "PNG picture of a splat file, black or transparent background. Needs a graphics adapter." },
+    { "name": "splat_stage", "description": "Pictures, videos, figures, portals, sounds, notes, sky and weather in a world, saved views, and an MP4 film of them. The splat file is not changed." },
     { "name": "splat_train", "description": "Video, images or a COLMAP dataset to a splat with the separate programs ffmpeg, COLMAP and Brush." },
     { "name": "splat_engine_status", "description": "Which separate programs are installed." },
     { "name": "splat_synth", "description": "Write the sample scene or random test splats." },

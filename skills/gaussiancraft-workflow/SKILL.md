@@ -30,6 +30,9 @@ result is JSON with `success`. When `success` is false, tell the user the `error
 | Combine files | `splat_merge` |
 | A picture | `splat_render` |
 | A turntable or camera path, as numbered pictures | `splat_render` with `frames` or `keyframes`; `output` is a folder |
+| Put a picture, video, figure, portal, sound or note into a world; sky, weather, light | `splat_stage`; find positions with `pick`, then look with `splat_render` and `stage` true |
+| A tour or a video file (MP4) | `splat_stage`: `view_save` each view, then `film`; without views it is one full turn |
+| Tell something to whoever has the world open | `splat_stage` with action `say` |
 | Tint a grey scene | `splat_recolor` |
 | A box collider | `splat_mesh` |
 | A rough mesh for 3D printing | `splat_mesh` with `mode` "surface", `.stl` or `.3mf`, and a `scale` (one unit is one millimetre) |
@@ -63,6 +66,6 @@ bounds first and start near one hundredth of the scene size.
 ## What this app cannot do
 
 - Select splats by hand or with a lasso.
-- Make a video file; `splat_render` writes numbered pictures.
+
 - Make a smooth surface from a splat; the surface mesh is made of small cubes.
 - Read or set API keys. Send the user to Settings > World Labs or Settings > LLM.
