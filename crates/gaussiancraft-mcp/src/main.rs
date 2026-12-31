@@ -135,7 +135,7 @@ enum Cmd {
         #[arg(long, default_value = "{}")]
         args: String,
     },
-    /// Saved prompt library (`list`, `save`, `delete`).
+    /// Prompt library (`list`, `save`, `delete`) and helpers that use the local LLM (`expand`, `refine`).
     Prompts {
         #[arg(long, default_value = "{}")]
         args: String,

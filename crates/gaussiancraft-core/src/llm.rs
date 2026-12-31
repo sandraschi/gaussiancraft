@@ -40,7 +40,7 @@ pub fn llm(args: &Value) -> Result<Value> {
     }
 }
 
-fn ai(e: AiError) -> Error {
+pub(crate) fn ai(e: AiError) -> Error {
     match e {
         AiError::Config(m) => Error::Invalid(m),
         other => Error::Network(other.to_string()),

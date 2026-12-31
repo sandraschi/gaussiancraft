@@ -53,6 +53,8 @@ bounds first and start near one hundredth of the scene size.
 
 - `splat_worlds` with action `generate` is a dry run: it shows the request and the credits and
   sends nothing. Always do this first and tell the user the estimate.
+- Better prompt first: `splat_prompts` with action `expand` (an idea) or `refine` (a prompt) uses
+  the local model and is free. Show the text to the user before generating.
 - Set `confirm_spend` only after the user has seen the estimate and clearly said to spend it.
   The same holds for `splat_paintings` and `splat_plex` with action `generate`.
 - Balance and spend so far: action `account`. Never raise the spending cap on your own.

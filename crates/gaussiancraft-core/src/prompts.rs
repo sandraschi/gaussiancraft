@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
 use crate::paths::str_arg;
+use crate::prompt_help::{self, Helper};
 use crate::worlds::data_dir;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -195,8 +196,10 @@ pub fn prompts(args: &Value) -> Result<Value> {
                 "count": items.len(),
             }))
         }
+        "expand" => prompt_help::run(Helper::Expand, args),
+        "refine" => prompt_help::run(Helper::Refine, args),
         other => Err(Error::Invalid(format!(
-            "unknown prompts action '{other}' (known: list, save, delete)"
+            "unknown prompts action '{other}' (known: list, save, delete, expand, refine)"
         ))),
     }
 }

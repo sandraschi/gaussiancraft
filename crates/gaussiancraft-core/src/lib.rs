@@ -24,6 +24,7 @@ pub mod llm;
 pub mod media;
 pub mod ops;
 pub mod paths;
+pub mod prompt_help;
 pub mod prompts;
 pub mod render;
 pub mod secrets;

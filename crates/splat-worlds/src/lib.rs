@@ -22,3 +22,4 @@ pub mod ledger;
 pub mod request;
 
 pub use error::{Result, WorldsError};
+pub use request::MAX_PROMPT_CHARS;

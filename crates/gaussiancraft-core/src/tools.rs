@@ -206,11 +206,13 @@ pub fn tools_list() -> Value {
         }));
         tools.push(json!({
             "name": "splat_prompts",
-            "description": "Manage saved World Labs / splat prompt library (<data>/prompts.json). action: list (optional query/tag), save (name, prompt, optional kind/model/tags/credit_author), delete (id).",
+            "description": "Manage saved World Labs / splat prompt library (<data>/prompts.json). action: list (optional query/tag), save (name, prompt, optional kind/model/tags/credit_author), delete (id), expand (idea, optional style: a short idea becomes a full prompt for a 3D world), refine (prompt, optional style: improves a prompt, keeps what it names). expand and refine use the local model chosen in Settings > LLM (free, a cloud model is refused); they save nothing and send nothing to World Labs, so show the text to the user.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["list", "save", "delete"], "default": "list"},
+                    "action": {"type": "string", "enum": ["list", "save", "delete", "expand", "refine"], "default": "list"},
+                    "idea": {"type": "string", "description": "for expand, e.g. misty Japanese garden at dawn"},
+                    "style": {"type": "string", "enum": crate::prompt_help::STYLES, "default": crate::prompt_help::STYLES[0]},
                     "id": {"type": "string"},
                     "name": {"type": "string"},
                     "prompt": {"type": "string"},
@@ -559,7 +561,8 @@ pub fn reads_only(name: &str, args: &Value) -> bool {
         "splat_train" | "splat_sharp" | "splat_trellis" => {
             matches!(action, "plan" | "status" | "log" | "list")
         }
-        "splat_prompts" => matches!(action, "" | "list"),
+        // The helpers only ask a model on this computer and save nothing.
+        "splat_prompts" => matches!(action, "" | "list" | "expand" | "refine"),
         "splat_settings" | "splat_board" => matches!(action, "" | "get"),
         "splat_hub" => matches!(action, "" | "status"),
         "splat_serve" => match action {
@@ -647,6 +650,7 @@ mod tests {
             ("splat_edit", json!({})),
             ("splat_llm_select", json!({"action": "status"})),
             ("splat_llm_test", json!({})),
+            ("splat_prompts", json!({"action": "save"})),
             ("splat_unknown", json!({"action": "list"})),
         ] {
             assert!(!reads_only(tool, &args), "{tool} {args}");
@@ -669,6 +673,10 @@ mod tests {
             ("splat_train", json!({"action": "plan"})),
             ("splat_board", json!({})),
             ("splat_export", json!({"target": "blender", "plan": true})),
+            (
+                "splat_prompts",
+                json!({"action": "expand", "idea": "a cave"}),
+            ),
         ] {
             assert!(reads_only(tool, &args), "{tool} {args}");
         }

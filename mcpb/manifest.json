@@ -55,7 +55,7 @@
     { "name": "splat_synth", "description": "Write the sample scene or random test splats." },
     { "name": "splat_worlds", "description": "World Labs world generation with a spend ledger; a dry run unless confirmed." },
     { "name": "splat_library", "description": "List local splats and fetched worlds." },
-    { "name": "splat_prompts", "description": "Saved prompt library." },
+    { "name": "splat_prompts", "description": "Saved prompt library, and help with writing World Labs prompts using a local model." },
     { "name": "splat_settings", "description": "Read or change settings an agent may change." },
     { "name": "splat_sharp", "description": "One photo to a splat with the separate program ml-sharp." },
     { "name": "splat_mesh", "description": "Write a GLB box collider for a splat." },

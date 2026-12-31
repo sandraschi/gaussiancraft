@@ -9,7 +9,7 @@ pub const DEFAULT_MODEL: &str = "marble-1.1";
 /// Credits for one `marble-1.1` world. `marble-1.1-plus` adds 300 per dynamic
 /// cube, unknown at submit time, so its estimate is a floor.
 pub const BASE_CREDITS: u64 = 1500;
-const MAX_PROMPT_CHARS: usize = 4000;
+pub const MAX_PROMPT_CHARS: usize = 4000;
 const MAX_NAME_CHARS: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
