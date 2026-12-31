@@ -10,8 +10,15 @@ What went wrong while building releases, and what was changed. Newest first.
 - **DirectX 12 without Vulkan is not good for users either.** Measured here with `WGPU_BACKEND=dx12`: with FXC, no scene can
   be prepared on this PC (RTX 4090 and software renderer: "The parameter is incorrect", 0x80070057; cause not found). With
   `dxcompiler.dll` (DXC) on the PATH both work, in seconds. Not changed: shipping DXC is a decision about the release.
-- **Linux: `splat-view` crashes now and then on GitHub** (SIGSEGV, 2 of 5 runs, Mesa 26.2.4). Cause not found. Not
-  reproduced with Mesa 25.2.8 in WSL (43 runs of the old code).
+- **Linux: `splat-view` crashed now and then on GitHub** (SIGSEGV, 2 of 5 runs). Cause: a race in the Vulkan loader
+  (1.4.341). While one thread lists the graphics cards, the loader takes drivers without a card off a list
+  (`vkEnumeratePhysicalDevices`) that another thread reads under a different lock (`loader_get_icd_and_device`, called to
+  name an object). It needs several installed drivers and several devices opened at once; each picture opened its own.
+  Sharing one device ends that. Shown on Ubuntu 26.04 with GitHub's driver packages and four cores: old code 2 of 7 test
+  runs and 2 of 3 stress runs crashed, new code 0 of 7 and 0 of 3 (and 0 of 26 in other set-ups).
+  Trap: with `VK_ICD_FILENAMES` set to one driver it never crashes. `LP_NATIVE_VECTOR_WIDTH=512` crashes too, but
+  inside Mesa's compiler; that is another fault and not what GitHub had.
+- `a_lost_device_is_replaced` opens devices of its own and is therefore ignored by default; run it alone.
 
 ## 0.5.2 - 2026-12-30 (published 2026-12-31)
 

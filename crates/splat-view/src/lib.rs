@@ -464,7 +464,9 @@ struct Gpu {
 }
 
 /// The device all pictures share. Compiled shaders belong to a device, and compiling them
-/// again for every picture took minutes on Windows machines without Vulkan.
+/// again for every picture took minutes on Windows machines without Vulkan. Opening devices
+/// while others draw also crashed on Linux: the Vulkan loader (1.4.341) drops drivers without
+/// a card from its lists while other threads read them.
 struct SharedGpu(Mutex<Option<Arc<Gpu>>>);
 
 static GPU: SharedGpu = SharedGpu(Mutex::new(None));
@@ -829,7 +831,10 @@ mod tests {
         );
     }
 
+    /// Opens devices of its own, which can crash other tests (see `SharedGpu`). Alone:
+    /// `cargo test -p splat-view --lib a_lost_device -- --ignored`.
     #[test]
+    #[ignore = "opens more devices, run it alone"]
     fn a_lost_device_is_replaced() {
         let shared = SharedGpu(Mutex::new(None));
         let first = match shared.get() {
