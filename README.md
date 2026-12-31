@@ -21,7 +21,7 @@ Making a *new* splat from photos, video or text is not built in: GaussianCraft p
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio-purple)
 ![ArtCraft harness](https://img.shields.io/badge/ArtCraft-harness-green)
 
-> **Owner's Manual for version 0.4.0** (it does not describe the 0.5.0 window yet): download the [**EPUB 3 e-book**](https://github.com/sandraschi/splatcraft/releases/download/v0.4.0/splatcraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/splatcraft/releases/download/v0.4.0/splatcraft-manual-v0.4.0.pdf) ([source files](docs/booklet/)).
+> **User Guide & Owner's Manual**: Start with the task-oriented [**User Guide**](docs/guide/index.md), or download the offline [**EPUB 3 e-book**](https://github.com/sandraschi/splatcraft/releases/download/v0.4.0/splatcraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) or [**Print-Ready A5 PDF**](https://github.com/sandraschi/splatcraft/releases/download/v0.4.0/splatcraft-manual-v0.4.0.pdf) ([source files](docs/booklet/)).
 
 Pure-Rust toolkit for Gaussian splats, built on the ArtCraft 3-tier pattern.
 
