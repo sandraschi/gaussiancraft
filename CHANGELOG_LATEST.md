@@ -1,5 +1,9 @@
 # GaussianCraft v0.5.2
 
+Added
+
+- Task-oriented 6-chapter User Guide (`docs/guide/`), `Help -> User Guide...` menu item, and rebuilt offline PDF/EPUB 3 Owner's Manual (`docs/booklet/`).
+
 Fixed
 
 - The chat, the LLM settings and `llm status` no longer open a black console window for a moment (Windows).
