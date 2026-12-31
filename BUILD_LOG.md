@@ -14,10 +14,13 @@ What went wrong while building releases, and what was changed. Newest first.
   (1.4.341). While one thread lists the graphics cards, the loader takes drivers without a card off a list
   (`vkEnumeratePhysicalDevices`) that another thread reads under a different lock (`loader_get_icd_and_device`, called to
   name an object). It needs several installed drivers and several devices opened at once; each picture opened its own.
-  Sharing one device ends that. Shown on Ubuntu 26.04 with GitHub's driver packages and four cores: old code 2 of 7 test
+  Sharing one device ends that for `splat-view`. Ubuntu 26.04, GitHub's driver packages, four cores: old code 2 of 7 test
   runs and 2 of 3 stress runs crashed, new code 0 of 7 and 0 of 3 (and 0 of 26 in other set-ups).
   Trap: with `VK_ICD_FILENAMES` set to one driver it never crashes. `LP_NATIVE_VECTOR_WIDTH=512` crashes too, but
   inside Mesa's compiler; that is another fault and not what GitHub had.
+- **The first run after that change (53002902113) crashed again on Linux**, in the app's tests: egui's test tool also opens a
+  device per test. Same place in the loader (backtrace), 1 of 10 runs here with all drivers, 0 of 27 with only the software
+  driver. The Linux check now loads only that one (`VK_DRIVER_FILES` in `ci.yml`).
 - `a_lost_device_is_replaced` opens devices of its own and is therefore ignored by default; run it alone.
 
 ## 0.5.2 - 2026-12-30 (published 2026-12-31)

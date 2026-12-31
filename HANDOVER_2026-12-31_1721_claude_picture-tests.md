@@ -1,18 +1,21 @@
 # Handover - GaussianCraft: the picture tests on GitHub
 
-- **Written:** 2026-12-31 17:21, updated 17:45, by Claude (session 833d6fe0)
+- **Written:** 2026-12-31 17:21, updated 18:08, by Claude (session 833d6fe0)
 - Replaces `HANDOVER_2026-12-30_1955_claude_v052-ready.md`: 0.5.2 is published, see `BUILD_LOG.md`.
 
 ## State
 
-- Sandra asked for the `splat-view` crash in GitHub's Linux check to be found and fixed ("Yes, fix it"). Both are done and
-  committed locally, NOT pushed: all pictures share one graphics device (`SharedGpu` in `crates/splat-view/src/lib.rs`).
-- Cause of the crash, the proof and two traps while reproducing it: `BUILD_LOG.md`, first entry.
-- The same change is meant to shorten the Windows check, which was cut off twice at 60 minutes.
+- Sandra asked for the `splat-view` crash in GitHub's Linux check to be found and fixed ("Yes, fix it"), then approved the push
+  of `d2610a0` and `b58d1c9` ("Yes, push"). Both are on GitHub: all pictures share one graphics device.
+- Run 53002902113 on `b58d1c9`: macOS passed. Linux crashed again, now in the app's tests, which use egui's test tool.
+  Same fault in the Vulkan loader. Fixed in `.github/workflows/ci.yml`: the Linux check loads only the software driver.
+  That commit is local, NOT pushed.
+- Cause, proof and two traps while reproducing it: `BUILD_LOG.md`, first entry.
 
 ## Next step, only after Sandra's go
 
-1. Push `master`. Then compare the Windows time of the `splat-view` tests on GitHub with 41 minutes.
+1. Wait until the Windows job of 53002902113 has finished: a push cancels it. Compare its time with 60 minutes.
+2. Push the `ci.yml` commit. When Linux has passed, delete `/srv/ubuntu2604-test` and `/srv/ubuntu2604-download` in WSL.
 
 ## For Sandra to decide
 
