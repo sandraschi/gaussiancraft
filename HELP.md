@@ -95,12 +95,11 @@ gaussiancraft-cli engines
 
 ## 7. Planned Extensions
 
-Open items in `docs/TIERED_PLAN.md` (as of 2026-12-22):
+Open items in `docs/TIERED_PLAN.md` (as of 2026-12-31):
 
 - The first real local training run (needs an orbit capture).
 - Bundled skills over MCP. The chat dock itself is there (Ctrl+J, see
   [LLM and chat](docs/help/llm.md)).
-- World Labs prompt helpers with the local model.
 - Placing an avatar and a world TV into a world.
 
 ## 8. Other Crafts

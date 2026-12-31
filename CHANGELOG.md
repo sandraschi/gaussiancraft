@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+New
+
+- Worlds panel: **Expand idea** turns a few words into a full World Labs prompt, **Refine prompt** improves one you have.
+  Both use the local model from Settings > LLM, cost nothing and refuse cloud models. Agents: `splat_prompts` with
+  `expand` or `refine`.
+
 ## 0.5.2 - 2026-12-30
 
 Fixed

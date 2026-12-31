@@ -299,7 +299,7 @@ Phase 9c - Chat dock
       convert, merge, library, worlds read-only actions). Spending actions need an explicit
       confirm dialog; at most 6 tool rounds; errors are shown as errors.
 - [x] (2026-12-22) Privacy banner when a cloud provider is selected.
-- [ ] World Labs prompt helpers: expand an idea into a Marble prompt, refine with the local LLM
+- [x] (2026-12-31, `splat_prompts` expand and refine, Worlds panel; local models only) World Labs prompt helpers: expand an idea into a Marble prompt, refine with the local LLM
       (`generate_world_prompt`, `refine_with_local_llm` parity).
 - [x] MCP: five of the standard's six LLM tools (2026-12-24, owner's decision):
       `splat_llm_status`, `_list_models`, `_select`, `_evict`, `_test`, and

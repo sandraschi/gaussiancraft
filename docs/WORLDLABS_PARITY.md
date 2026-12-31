@@ -15,6 +15,18 @@ not yet read closely enough to plan).
 Note: World Labs API credits (platform.worldlabs.ai) are separate from marble.worldlabs.ai
 web-app credits. Every place that shows a balance must say so.
 
+Last reviewed: 2026-12-31, against the code of both repos.
+
+## What still stands between here and retiring worldlabs-mcp
+
+- **No live call with a key yet.** Everything under Generation, Operations and `credits` is tested
+  against a fake server only. The public gallery works live (2026-12-31; it needs no key).
+  Open: store a key, run `account` (free), then one paid world.
+- **Web viewer extras** (avatars, world TV, spatial audio, narration, baked scenes): Missing below.
+  Sandra decides whether to build or drop them.
+- **Marble Adventure** lives in `worldlabs-mcp/competition/`; `hub` only starts it.
+- **godot-mcp** makes and fetches worlds through worldlabs-mcp (`http://127.0.0.1:10865`).
+
 ## Account and key
 
 | worldlabs-mcp | GaussianCraft today | Status | Tier |
@@ -58,20 +70,20 @@ web-app credits. Every place that shows a balance must say so.
 |---|---|---|---|
 | `/prompts` saved prompt library (list, save, delete) | `splat_prompts` / `gaussiancraft-cli prompts` (`<data>/prompts.json`) | Have | 7 |
 | `gallery_explore`, `/gallery`, `/gallery/search` (public worlds by tag: curated, stylized, realism, interior, hq, fantasy, sci-fi) | `worlds action=gallery` / `gallery_fetch` (CLI, MCP, Worlds panel) | Have | 7 |
-| `generate_world_prompt` (idea -> Marble-optimized prompt) | none | Missing | 9 |
-| `refine_with_local_llm`, `/llm/refine` | none | Missing | 9 |
-| `worldlabs_help` | Help dialogs + HELP.md, no World Labs topic | Partial | 10 |
+| `generate_world_prompt` (idea -> Marble-optimized prompt) | `splat_prompts action=expand` (CLI, MCP, **Expand idea** in the Worlds panel). Local model only; the original asked the host LLM through MCP sampling first | Have | 9 |
+| `refine_with_local_llm`, `/llm/refine` | `splat_prompts action=refine` (CLI, MCP, **Refine prompt** in the Worlds panel) | Have | 9 |
+| `worldlabs_help` | Help topic `docs/help/worldlabs.md` | Have | 10 |
 | `show_worlds_card`, `show_world_card` (prefab cards) | native Worlds / Library panels | N/A | - |
 
 ## LLM layer (worldlabs-mcp has its own)
 
 | worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
-| `/llm/discover`, `/llm/models`, `/llm/loaded`, `/llm/gpus` | none | Missing | 9 |
-| `/llm/providers`, `/settings/llm`, `/settings/llm/key` | none | Missing | 9 |
-| `/llm/chat`, `/llm/chat/stream`, `/llm/test` | none | Missing | 9 |
-| `/llm/unload` (VRAM switch) | none | Missing | 9 |
-| `/llm/onboarding`, `/llm/install`, `/llm/install/status` | none | Missing | 10 |
+| `/llm/discover`, `/llm/models`, `/llm/loaded`, `/llm/gpus` | Settings > LLM, `splat_llm_status`, `splat_llm_list_models` | Have | 9 |
+| `/llm/providers`, `/settings/llm`, `/settings/llm/key` | Settings > LLM, `splat_llm_select`; keys only in the window, never through a tool | Have | 9 |
+| `/llm/chat`, `/llm/chat/stream`, `/llm/test` | chat dock (Ctrl+J), `splat_llm_test`. Replies are not streamed | Partial | 9 |
+| `/llm/unload` (VRAM switch) | `splat_llm_evict`, Settings > LLM | Have | 9 |
+| `/llm/onboarding`, `/llm/install`, `/llm/install/status` | the setup guide finds Ollama and LM Studio; it does not install them | Partial | 10 |
 
 ## Exports and hand-off to other apps
 
@@ -96,8 +108,8 @@ web-app credits. Every place that shows a balance must say so.
 | `/paintings`, `/paintings/generate` (painting collection -> world) | `paintings` op: list, generate (gated) + Media Sources panel | Have | 8 |
 | `/narration`, `/narration/stream`, `/tts/*` | none | Missing | 8 (low) |
 | `/adb/devices` | - | Dropped (no use in GaussianCraft) | - |
-| `/scenes`, `/scenes/bake` | - | Inspect | 8 |
-| `/default-agent` | - | Inspect | 8 |
+| `/scenes`, `/scenes/bake` | none (objects placed in the Spark web viewer) | Missing | 8 |
+| `/default-agent` | none (figure for the Spark web viewer) | Missing | 8 |
 
 ## Service plumbing
 

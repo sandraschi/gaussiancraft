@@ -19,6 +19,20 @@ environment wins over the stored key.
 - Every confirmed submission is written to the spend ledger (`marble-ledger.jsonl` in the
   data folder). Check account shows the live balance next to the ledger.
 
+## Help with the prompt
+
+In the Worlds panel choose `generate`, type a few words and press **Expand idea**: a local model
+writes a full description of the place. **Refine prompt** improves a prompt you already have and
+keeps what it names. **Undo prompt change** brings the old text back. Read the result before you
+generate; a small model can invent things you did not want.
+
+The helpers use the model from Settings > LLM and only one that runs on this computer (Ollama or
+LM Studio). They cost nothing, save nothing and send nothing to World Labs. A cloud model is refused.
+
+For agents and the command line: `splat_prompts` or `gaussiancraft-cli prompts` with the actions
+`expand` (`idea`) and `refine` (`prompt`), and an optional `style`: cinematic, stylized, realism,
+fantasy, sci-fi.
+
 ## Sources for prompts
 
 - **Paintings**: a folder with one subfolder per artist; the prompt always names the
