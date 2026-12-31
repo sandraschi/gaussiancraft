@@ -112,7 +112,7 @@ pub(crate) fn blender_engine() -> Value {
 }
 
 /// A `.glb`/`.gltf` next to the splat, preferring names with mesh or collider.
-fn sibling_mesh(splat: &Path) -> Option<PathBuf> {
+pub(crate) fn sibling_mesh(splat: &Path) -> Option<PathBuf> {
     let dir = splat.parent()?;
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .ok()?
@@ -428,7 +428,8 @@ pub(crate) fn run_with_timeout(
     match status {
         Some(st) => Ok((st.code(), log)),
         None => Err(Error::Api(format!(
-            "Blender did not finish within {} seconds and was stopped",
+            "{} did not finish within {} seconds and was stopped",
+            exe.file_stem().unwrap_or_default().to_string_lossy(),
             limit.as_secs()
         ))),
     }

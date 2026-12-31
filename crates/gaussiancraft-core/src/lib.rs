@@ -32,6 +32,7 @@ pub mod serve;
 pub mod settings;
 pub mod sharp;
 pub mod skills;
+pub mod stage;
 pub mod studio;
 pub mod tools;
 pub mod train;
@@ -72,6 +73,7 @@ pub const OPS: &[&str] = &[
     "edit",
     "merge",
     "render",
+    "stage",
     "worlds",
     "library",
     "prompts",
@@ -103,6 +105,7 @@ pub fn dispatch(op: &str, args: &Value) -> Result<Value> {
         "edit" => edit::edit(args),
         "merge" => edit::merge(args),
         "render" => render::render(args),
+        "stage" => stage::stage(args),
         "worlds" => worlds::worlds(args),
         "library" => library::library(args),
         "prompts" => prompts::prompts(args),

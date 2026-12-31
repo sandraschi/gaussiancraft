@@ -37,7 +37,7 @@ const ENGINES: &[(&str, &str, &[&str], &str)] = &[
         "ffmpeg",
         "GAUSSIANCRAFT_FFMPEG",
         &["ffmpeg"],
-        "video frame extraction",
+        "video frames for training; videos, sounds and films of a stage",
     ),
     (
         "splat-transform",
@@ -163,6 +163,13 @@ pub fn engine_status() -> Value {
         None => json!({"engine": "godot", "status": "down", "override": "GAUSSIANCRAFT_GODOT",
                        "searched": ["godot", "~/.local/bin/godot"], "purpose": "runs the Marble Adventure hub (hub op)"}),
     });
+    // Its installer does not put it on PATH; `find` also knows its usual folder.
+    engines.push(match crate::stage::speech::find() {
+        Some(p) => json!({"engine": "espeak-ng", "status": "up", "path": p.to_string_lossy(),
+                          "purpose": "reads the texts of a stage aloud"}),
+        None => json!({"engine": "espeak-ng", "status": "down", "override": "GAUSSIANCRAFT_ESPEAK",
+                       "searched": ["espeak-ng"], "purpose": "reads the texts of a stage aloud"}),
+    });
     let up = engines.iter().filter(|e| e["status"] == "up").count();
     json!({
         "success": true,
@@ -206,7 +213,7 @@ mod tests {
     fn status_shape() {
         let v = engine_status();
         assert_eq!(v["success"], true);
-        assert_eq!(v["total"], ENGINES.len() + 5); // + sharp, trellis, blender, xrcraft, godot
+        assert_eq!(v["total"], ENGINES.len() + 6); // + sharp, trellis, blender, xrcraft, godot, espeak-ng
         assert!(v["engines"]
             .as_array()
             .unwrap()

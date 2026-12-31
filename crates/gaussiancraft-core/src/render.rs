@@ -1,12 +1,14 @@
 //! `render`: headless GPU still of a splat file, written as PNG.
 
 use serde_json::{json, Value};
-use splat_view::{path, RenderOptions, View, ViewError};
+use splat_view::{path, Extras, Framing, RenderOptions, View, ViewError};
 
 use crate::edit::only_keys;
 use crate::error::{Error, Result};
 use crate::ops::load;
 use crate::paths::{resolve, str_arg, write_atomic};
+use crate::stage::items::{Moment, Props};
+use crate::stage::model::Stage;
 
 fn opt_f32(args: &Value, key: &str, default: f32) -> Result<f32> {
     match args.get(key) {
@@ -90,6 +92,43 @@ fn parse_keyframes(args: &Value, base: &View) -> Result<Option<Vec<View>>> {
     Ok(Some(out))
 }
 
+/// The things placed in the world, when `stage` asks for them.
+struct Staged {
+    stage: Stage,
+    props: Props,
+    /// Moment of the first picture; the others follow at 30 a second.
+    from: f32,
+}
+
+impl Staged {
+    fn of(args: &Value, input: &std::path::Path) -> Result<Option<Staged>> {
+        let wanted = match args.get("stage") {
+            None | Some(Value::Null) => false,
+            Some(v) => v
+                .as_bool()
+                .ok_or_else(|| Error::Invalid("'stage' must be true or false".into()))?,
+        };
+        if !wanted {
+            return Ok(None);
+        }
+        Ok(Some(Staged {
+            stage: crate::stage::load(input)?,
+            props: Props::new(true),
+            from: opt_f32(args, "at_seconds", 0.0)?.clamp(0.0, 3600.0),
+        }))
+    }
+
+    fn at(&mut self, framing: &Framing, view: &View, i: usize) -> Extras {
+        let moment = Moment::of(framing, view, self.from + i as f32 / 30.0);
+        self.props.extras(&self.stage, &moment)
+    }
+
+    fn report(&self) -> Value {
+        json!({"objects": self.stage.objects.iter().filter(|o| !o.hidden).count(),
+               "problems": self.props.problems()})
+    }
+}
+
 pub fn render(args: &Value) -> Result<Value> {
     let input = resolve(str_arg(args, "input")?)?;
     let output = crate::paths::resolve_out(str_arg(args, "output")?)?;
@@ -134,6 +173,7 @@ pub fn render(args: &Value) -> Result<Value> {
                 })?,
         ),
     };
+    let mut staged = Staged::of(args, &input)?;
     let is_sequence = keyframes.is_some() || frames_arg.is_some_and(|n| n > 1);
     if is_sequence {
         let (mode, views) = match keyframes {
@@ -165,7 +205,7 @@ pub fn render(args: &Value) -> Result<Value> {
         let mut written = Vec::with_capacity(targets.len());
         let mut total_bytes = 0usize;
         let mut next = targets.iter();
-        splat_view::render_sequence(&splats, &opts, &views, |img| -> Result<()> {
+        let write = |img: splat_view::Image| -> Result<()> {
             if let Some(target) = next.next() {
                 let png = img.to_png()?;
                 write_atomic(target, &png)?;
@@ -173,7 +213,9 @@ pub fn render(args: &Value) -> Result<Value> {
                 written.push(target.to_string_lossy().into_owned());
             }
             Ok(())
-        })?;
+        };
+        let extras = |i: usize, f: &Framing| staged.as_mut().map(|s| s.at(f, &views[i], i));
+        splat_view::render_staged(&splats, &opts, &views, extras, write)?;
         return Ok(json!({
             "success": true,
             "mode": mode,
@@ -186,6 +228,7 @@ pub fn render(args: &Value) -> Result<Value> {
             "splats": splats.len(),
             "output_bytes": total_bytes,
             "background": if opts.transparent { "transparent" } else { "black" },
+            "stage": staged.map(|s| s.report()),
             "note": "scene uploaded once; frames written as numbered PNGs",
         }));
     }
@@ -206,7 +249,18 @@ pub fn render(args: &Value) -> Result<Value> {
         )));
     }
     let (splats, _, _) = load(&input)?;
-    let image = splat_view::render(&splats, &opts)?;
+    let mut image = None;
+    splat_view::render_staged(
+        &splats,
+        &opts,
+        &[base_view],
+        |_, f| staged.as_mut().map(|s| s.at(f, &base_view, 0)),
+        |img| -> Result<()> {
+            image = Some(img);
+            Ok(())
+        },
+    )?;
+    let image = image.ok_or_else(|| Error::Io("no picture came back".into()))?;
     let png = image.to_png()?;
     write_atomic(&output, &png)?;
     Ok(json!({
@@ -219,6 +273,7 @@ pub fn render(args: &Value) -> Result<Value> {
         "covered_fraction": image.covered_fraction(),
         "output_bytes": png.len(),
         "background": if opts.transparent { "transparent" } else { "black" },
+        "stage": staged.map(|s| s.report()),
         "note": "camera auto-frames the scene",
     }))
 }

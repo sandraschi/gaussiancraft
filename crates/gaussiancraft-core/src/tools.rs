@@ -85,6 +85,8 @@ pub fn tools_list() -> Value {
                     "sweep_deg": {"type": "number", "default": 360, "description": "Total yaw sweep in degrees for turntable mode"},
                     "keyframes": {"type": "array", "minItems": 2, "maxItems": 64, "items": {"type": "object"}, "description": "Ordered camera keyframes (yaw_deg, pitch_deg, fov_deg, distance_scale, pan) to interpolate"},
                     "transparent": {"type": "boolean", "default": false},
+                    "stage": {"type": "boolean", "default": false, "description": "Also draw what splat_stage placed in this world"},
+                    "at_seconds": {"type": "number", "default": 0, "description": "With stage: the moment that films and figures show"},
                     "overwrite": {"type": "boolean", "default": false}
                 },
                 "required": ["input", "output"]
@@ -140,6 +142,7 @@ pub fn tools_list() -> Value {
         }
     ]);
     if let Some(tools) = list.as_array_mut() {
+        tools.insert(5, crate::stage::tool());
         tools.push(json!({
             "name": "splat_worlds",
             "description": "World Labs Marble world generation with a spend guard. Needs a World Labs API key (env WORLDLABS_API_KEY, or stored with `gaussiancraft-cli secret set worlds`) for everything except action=ledger, dry-run generate, and dry-run delete. action: ledger (spend so far vs cap), credits (live balance, free), generate (DRY RUN unless confirm_spend=true; supports text, image, multi-image, video; a marble-1.1 world costs about 1500 API credits; cumulative cap default 4500 via GAUSSIANCRAFT_MARBLE_CAP), status (operation_id, optional wait), get (world_id metadata and asset availability), fetch (download splats/mesh/pano by operation_id or world_id; dest defaults to <data>/worlds), list, delete (DRY RUN unless confirm_delete=true). API credits are separate from marble.worldlabs.ai web credits.",
@@ -470,6 +473,7 @@ fn op_for(tool: &str) -> Option<&'static str> {
         "splat_edit" => Some("edit"),
         "splat_merge" => Some("merge"),
         "splat_render" => Some("render"),
+        "splat_stage" => Some("stage"),
         "splat_worlds" => Some("worlds"),
         "splat_library" => Some("library"),
         "splat_prompts" => Some("prompts"),
@@ -564,6 +568,7 @@ pub fn reads_only(name: &str, args: &Value) -> bool {
         // The helpers only ask a model on this computer and save nothing.
         "splat_prompts" => matches!(action, "" | "list" | "expand" | "refine"),
         "splat_settings" | "splat_board" => matches!(action, "" | "get"),
+        "splat_stage" => matches!(action, "" | "get" | "list" | "kinds" | "pick"),
         "splat_hub" => matches!(action, "" | "status"),
         "splat_serve" => match action {
             "" | "status" => true,
@@ -601,6 +606,9 @@ pub fn confirm_note(name: &str, args: &Value) -> Option<String> {
     if name == "splat_plex" && set(args, "url") {
         return Some("Sends your stored Plex token to the address in url.".to_string());
     }
+    if name == "splat_stage" && args.get("action") == Some(&json!("clear")) {
+        return Some("Takes everything out of this world's stage (undo brings it back).".into());
+    }
     if set(args, "overwrite") {
         return Some("Replaces an existing file.".to_string());
     }
@@ -635,6 +643,8 @@ mod tests {
                 json!({"action": "generate", "confirm_spend": true}),
             ),
             ("splat_plex", json!({"action": "generate"})),
+            ("splat_stage", json!({"action": "add"})),
+            ("splat_stage", json!({"action": "film"})),
             (
                 "splat_plex",
                 json!({"action": "status", "url": "http://x.test"}),
