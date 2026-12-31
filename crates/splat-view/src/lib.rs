@@ -9,7 +9,14 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
+pub mod framing;
+pub mod objects;
 pub mod path;
+
+pub use framing::{Framing, Points};
+pub use objects::{Extras, Item, Mesh, Picture, Sky, Style, Vertex, DEPTH_FORMAT};
+/// The maths types of the renderer, so callers use the same ones.
+pub use wgpu_3dgs_viewer::core::glam;
 
 use std::fmt;
 use std::io::Cursor;
@@ -273,7 +280,11 @@ fn new_viewer(
         gs::RadixSorter::new(device, &gaussians_depth_buffer, &indirect_indices_buffer);
     let renderer = gs::Renderer::new(
         device,
-        &gs::RendererCreateOptions::new(format),
+        &gs::RendererCreateOptions {
+            // Splats behind a solid object are hidden by it (see `objects`).
+            depth_stencil: Some(objects::depth_state(false, wgpu::CompareFunction::Less)),
+            ..gs::RendererCreateOptions::new(format)
+        },
         &camera_buffer,
         &model_transform_buffer,
         &gaussian_transform_buffer,
@@ -298,11 +309,12 @@ fn new_viewer(
 
 /// A scene uploaded to the GPU. Used by the headless [`render`] and by the
 /// egui viewport (which draws it inside egui's own render pass), so both
-/// share one code path.
+/// share one code path. The render pass needs a depth buffer of
+/// [`DEPTH_FORMAT`], cleared to 1.
 pub struct LiveScene {
     viewer: gs::Viewer,
-    centre: Vec3,
-    radius: f32,
+    layer: objects::Layer,
+    framing: Framing,
     count: usize,
     /// Where the processor sorts: the positions, and the view they were last sorted for.
     cpu_sort: Option<(Vec<Vec3>, Option<View>)>,
@@ -336,7 +348,7 @@ impl LiveScene {
             return Err(ViewError::Input("no splats to render".into()));
         }
         let splats = splats.to_coords(Coords::Rdf);
-        let (centre, radius) = frame_scene(&splats)
+        let framing = Framing::of(&splats)
             .ok_or_else(|| ViewError::Input("no finite splat positions".into()))?;
         let ply_bytes = ply::write(&splats).map_err(|e| ViewError::Input(e.to_string()))?;
         let gaussians = Gaussians::read_from(&mut Cursor::new(ply_bytes), GaussiansSource::Ply)
@@ -366,8 +378,8 @@ impl LiveScene {
         );
         Ok(LiveScene {
             viewer,
-            centre,
-            radius,
+            layer: objects::Layer::new(device, queue, format),
+            framing,
             count: splats.len(),
             cpu_sort: on_cpu.then(|| {
                 let turned = |p: &[f32; 3]| Vec3::new(-p[0], -p[1], p[2]);
@@ -380,28 +392,27 @@ impl LiveScene {
         self.count
     }
 
+    pub fn framing(&self) -> Framing {
+        self.framing
+    }
+
+    /// What to draw besides the splats, for the view given to [`LiveScene::set_view`].
+    pub fn set_extras(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        view: &View,
+        size: [u32; 2],
+        extras: &Extras,
+    ) {
+        let eye = self.framing.camera(view).pos;
+        let view_proj = self.framing.view_proj(view, size);
+        self.layer.update(device, queue, extras, view_proj, eye);
+    }
+
     /// Point the camera for a target of `size` pixels.
     pub fn set_view(&mut self, queue: &wgpu::Queue, view: &View, size: [u32; 2]) {
-        let fov = view.fov_deg.clamp(10.0, 150.0).to_radians();
-        let scale = if view.distance_scale.is_finite() && view.distance_scale > 0.0 {
-            view.distance_scale
-        } else {
-            1.0
-        };
-        let dist = self.radius / (fov * 0.5).tan() * 1.1 * scale;
-        let mut camera = gs::Camera::new(
-            (dist * 0.01).max(0.01)..(dist * 20.0 + self.radius * 10.0),
-            fov,
-        );
-        camera.yaw_by(view.yaw_deg.to_radians());
-        camera.pitch_by(view.pitch_deg.to_radians());
-        let pan = Vec3::from_array(view.pan);
-        let pan = if pan.is_finite() {
-            pan * self.radius
-        } else {
-            Vec3::ZERO
-        };
-        camera.pos = self.centre + pan - camera.get_forward() * dist;
+        let camera = self.framing.camera(view);
         self.viewer
             .update_camera(queue, &camera, UVec2::new(size[0].max(1), size[1].max(1)));
         let stale = self.cpu_sort.as_mut().filter(|s| s.1 != Some(*view));
@@ -438,9 +449,11 @@ impl LiveScene {
 
     /// Draw into an open render pass (blends over whatever is underneath).
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+        self.layer.draw_before(pass);
         self.viewer
             .renderer
             .render_with_pass(pass, &self.viewer.indirect_args_buffer);
+        self.layer.draw_after(pass);
     }
 }
 
@@ -519,7 +532,18 @@ pub fn render_sequence<E: From<ViewError>>(
     views: &[View],
     each: impl FnMut(Image) -> Result<(), E>,
 ) -> Result<(), E> {
-    sequence_with(splats, opts, views, SORT_ON_CPU, each)
+    sequence_with(splats, opts, views, SORT_ON_CPU, |_, _| None, each)
+}
+
+/// [`render_sequence`] with objects: `extras` gives them for each picture.
+pub fn render_staged<E: From<ViewError>>(
+    splats: &Splats,
+    opts: &RenderOptions,
+    views: &[View],
+    extras: impl FnMut(usize, &Framing) -> Option<Extras>,
+    each: impl FnMut(Image) -> Result<(), E>,
+) -> Result<(), E> {
+    sequence_with(splats, opts, views, SORT_ON_CPU, extras, each)
 }
 
 fn sequence_with<E: From<ViewError>>(
@@ -527,15 +551,18 @@ fn sequence_with<E: From<ViewError>>(
     opts: &RenderOptions,
     views: &[View],
     on_cpu: bool,
+    mut extras: impl FnMut(usize, &Framing) -> Option<Extras>,
     mut each: impl FnMut(Image) -> Result<(), E>,
 ) -> Result<(), E> {
     if splats.is_empty() {
         return Err(ViewError::Input("no splats to render".into()).into());
     }
-    if views.is_empty() || views.len() > path::MAX_FRAMES {
-        return Err(
-            ViewError::Input(format!("sequence must have 1..={} views", path::MAX_FRAMES)).into(),
-        );
+    if views.is_empty() || views.len() > path::MAX_FILM_FRAMES {
+        return Err(ViewError::Input(format!(
+            "sequence must have 1..={} views",
+            path::MAX_FILM_FRAMES
+        ))
+        .into());
     }
     if !(16..=4096).contains(&opts.width) || !(16..=4096).contains(&opts.height) {
         return Err(ViewError::Input("width and height must be 16..=4096".into()).into());
@@ -575,6 +602,18 @@ fn sequence_with<E: From<ViewError>>(
         view_formats: &[],
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let depth = device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("depth"),
+            size: texture.size(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor::default());
     let row_bytes = opts.width * 4;
     let padded = row_bytes.div_ceil(256) * 256;
     let readback = device.create_buffer(&wgpu::BufferDescriptor {
@@ -584,8 +623,12 @@ fn sequence_with<E: From<ViewError>>(
         mapped_at_creation: false,
     });
 
-    for cam in views {
-        scene.set_view(queue, cam, [opts.width, opts.height]);
+    for (i, cam) in views.iter().enumerate() {
+        let size = [opts.width, opts.height];
+        scene.set_view(queue, cam, size);
+        if let Some(extras) = extras(i, &scene.framing) {
+            scene.set_extras(device, queue, cam, size, &extras);
+        }
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("render"),
         });
@@ -606,6 +649,14 @@ fn sequence_with<E: From<ViewError>>(
                     },
                     depth_slice: None,
                 })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
                 ..Default::default()
             });
             scene.draw(&mut pass);
@@ -679,7 +730,8 @@ fn render_with(splats: &Splats, opts: &RenderOptions, on_cpu: bool) -> Result<Im
         pan: opts.pan,
     };
     let mut image = None;
-    sequence_with(splats, opts, &[view], on_cpu, |i| {
+    let none = |_: usize, _: &Framing| None;
+    sequence_with(splats, opts, &[view], on_cpu, none, |i| {
         image = Some(i);
         Ok::<_, ViewError>(())
     })?;
@@ -717,6 +769,111 @@ mod tests {
             *p = (at + ahead * (depth - at.dot(ahead))).to_array();
         }
         s
+    }
+
+    /// The colour in the middle of the blob with one red square `ahead` of the blob's
+    /// centre (towards the eye), and the colour in the corner.
+    fn with_square(ahead: f32, sky: Option<Sky>, light: [f32; 3]) -> Option<([u8; 4], [u8; 4])> {
+        let opts = RenderOptions {
+            width: 160,
+            height: 120,
+            ..RenderOptions::default()
+        };
+        let corner = |x: f32, y: f32| Vertex {
+            pos: [x, y, 0.0],
+            normal: [0.0, 0.0, 1.0],
+            uv: [0.0; 2],
+            color: [1.0; 4],
+        };
+        let square = Arc::new(Mesh {
+            vertices: vec![
+                corner(-0.1, -0.1),
+                corner(0.1, -0.1),
+                corner(0.1, 0.1),
+                corner(-0.1, 0.1),
+            ],
+            indices: vec![0, 1, 2, 0, 2, 3],
+        });
+        let mut image = None;
+        let r = render_staged(
+            &blob(),
+            &opts,
+            &[View::default()],
+            |_, framing| {
+                let at = objects::flip(framing.centre) + Vec3::Z * ahead;
+                Some(Extras {
+                    items: vec![Item {
+                        key: 1,
+                        mesh: Arc::clone(&square),
+                        picture: None,
+                        place: glam::Mat4::from_translation(at),
+                        tint: [1.0, 0.0, 0.0, 1.0],
+                        style: Style::Plain,
+                    }],
+                    sky: sky.clone(),
+                    light,
+                    seconds: 0.0,
+                })
+            },
+            |i| {
+                image = Some(i);
+                Ok::<_, ViewError>(())
+            },
+        );
+        match r {
+            Ok(()) => {
+                let px = image.unwrap().rgba.as_chunks::<4>().0.to_vec();
+                Some((px[60 * 160 + 80], px[0]))
+            }
+            Err(ViewError::NoGpu(m)) => {
+                eprintln!("skipped, no GPU: {m}");
+                None
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn an_object_covers_the_splats_behind_it_and_is_covered_by_those_in_front() {
+        let Some((front, _)) = with_square(1.0, None, [1.0; 3]) else {
+            return;
+        };
+        assert_eq!(front, [255, 0, 0, 255], "in front of the splats");
+        let (behind, _) = with_square(-1.0, None, [1.0; 3]).unwrap();
+        assert!(
+            behind[1] > 20 || behind[2] > 20,
+            "shows through: {behind:?}"
+        );
+    }
+
+    #[test]
+    fn the_sky_fills_what_is_empty_and_the_light_colours_everything() {
+        let blue = Sky::Gradient {
+            top: [0.0, 0.0, 1.0],
+            bottom: [0.0, 0.0, 1.0],
+        };
+        let Some((_, corner)) = with_square(1.0, Some(blue.clone()), [1.0; 3]) else {
+            return;
+        };
+        assert_eq!(corner, [0, 0, 255, 255]);
+        let (square, corner) = with_square(1.0, Some(blue), [0.5; 3]).unwrap();
+        assert!(square[0].abs_diff(128) < 3 && corner[2].abs_diff(128) < 3);
+        // The left and the right half of a panorama differ, so a turn moves the seam.
+        let half = |turn_deg| Sky::Panorama {
+            picture: Arc::new(Picture {
+                width: 4,
+                height: 1,
+                rgba: [[255, 0, 0, 255], [0, 255, 0, 255]]
+                    .iter()
+                    .flat_map(|c| [*c, *c])
+                    .flatten()
+                    .collect(),
+            }),
+            turn_deg,
+        };
+        let (_, a) = with_square(1.0, Some(half(90.0)), [1.0; 3]).unwrap();
+        let (_, b) = with_square(1.0, Some(half(270.0)), [1.0; 3]).unwrap();
+        assert!(a[0].abs_diff(b[0]) > 200, "{a:?} {b:?}");
     }
 
     #[test]

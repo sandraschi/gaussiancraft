@@ -5,6 +5,9 @@ use crate::{View, ViewError};
 /// Maximum frames rendered in a single sequence call.
 pub const MAX_FRAMES: usize = 360;
 
+/// Maximum frames of a film: four minutes at 30 pictures a second.
+pub const MAX_FILM_FRAMES: usize = 7200;
+
 fn validate_view(v: &View) -> Result<(), ViewError> {
     if !(v.fov_deg > 5.0 && v.fov_deg < 170.0)
         || !(v.distance_scale.is_finite() && v.distance_scale > 0.0)
@@ -30,7 +33,8 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-fn lerp_view(a: &View, b: &View, t: f32) -> View {
+/// Between two views, the short way round.
+pub fn lerp_view(a: &View, b: &View, t: f32) -> View {
     View {
         yaw_deg: a.yaw_deg + shortest_deg_delta(a.yaw_deg, b.yaw_deg) * t,
         pitch_deg: lerp(a.pitch_deg, b.pitch_deg, t),
