@@ -22,6 +22,10 @@
 | Arrow keys (viewport focused) | Orbit the camera |
 | Shift + arrow keys (viewport focused) | Move the view |
 | W A S D, Q E (viewport focused) | Fly forward, left, back, right, down, up |
+| G | Walk, or stop walking: W A S D walk, Shift runs, dragging looks around |
+| T | Play the tour of the saved views, or stop it |
+| M | Sound on or off |
+| F11 | Only the scene, on the whole screen, and back |
 | + / - (viewport focused) | Zoom the camera |
 | Home (viewport focused) | Reset the camera |
-| Esc | Close the open dialog |
+| Esc | Stop waiting for a click in the scene, leave full screen, close the open dialog |

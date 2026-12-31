@@ -64,7 +64,7 @@ nothing else is claimed:
   Edits run in RDF.
 - `merge`: 2 to 64 files, mixed PLY/SPZ, frames unified, SH reduced to the lowest degree.
 - `render`: headless GPU PNG still, or a numbered sequence (`--frames` for a turntable,
-  `--keyframes` for a camera path; no video file) (wgpu-3dgs-viewer, auto-framed orbit camera, black or
+  `--keyframes` for a camera path) (wgpu-3dgs-viewer, auto-framed orbit camera, black or
   transparent background). Reports `unsupported` when no GPU adapter exists. On 2026-11-14 this drew
   Marcel Padilla's houseplant capture (CC-BY-4.0, 113,648 splats) to
   `docs/screenshots/plant-front.png`. That file is a published capture rendered here, not a
@@ -74,6 +74,12 @@ nothing else is claimed:
   `gaussiancraft --open plant.ply --screenshot out.png --skin dark|light --view 18,-8`):
   [`docs/images/app-dark.png`](docs/images/app-dark.png),
   [`docs/images/app-light.png`](docs/images/app-light.png).
+- `stage`: things placed in a world, kept beside the splat file, which never changes: pictures, videos, a built-in
+  figure or your .glb models, portals to other splats, positional sounds, notes; sky, weather and light; saved
+  views, a tour of them with texts read aloud, and that tour as an MP4 film. In the window you can also walk (with
+  the world's collider, if it has one) and measure. Videos, sounds and films need FFmpeg, reading aloud needs
+  eSpeak NG. Not there: sound in the window on Linux, VR headsets, positional sound in films.
+  See [docs/help/stage.md](docs/help/stage.md).
 - `worlds`: World Labs Marble client (absorbs worldlabs-mcp): `ledger`, `credits`, `generate`,
   `status` (optional wait), `fetch` (SPZ splats, collider mesh, pano, thumbnail), `list`.
   Request shapes follow the working Python bridge. Tested against a scripted fake transport
@@ -168,7 +174,7 @@ which strips inner double quotes).
 
 MCP tools: `splat_inspect`, `splat_convert`, `splat_edit`, `splat_merge`, `splat_render`,
 `splat_worlds`, `splat_train`, `splat_engine_status`, `splat_mesh`, `splat_recolor`,
-`splat_recipe`, `splat_trellis`, `splat_synth` and 16 more.
+`splat_recipe`, `splat_trellis`, `splat_synth`, `splat_stage` and 16 more.
 The server does not start without its two folders. An agent reads only inside them and writes only
 inside the write folder, also when a link points elsewhere. `GAUSSIANCRAFT_ROOT` confines the command
 line in the same way.

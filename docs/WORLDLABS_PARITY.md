@@ -22,8 +22,8 @@ Last reviewed: 2026-12-31, against the code of both repos.
 - **No live call with a key yet.** Everything under Generation, Operations and `credits` is tested
   against a fake server only. The public gallery works live (2026-12-31; it needs no key).
   Open: store a key, run `account` (free), then one paid world.
-- **Web viewer extras** (avatars, world TV, spatial audio, narration, baked scenes): Missing below.
-  Sandra decides whether to build or drop them.
+- **Web viewer extras** (avatars, world TV, spatial audio, narration, baked scenes): built 2026-12-31 as the
+  `stage` op, in the native viewport instead of a web page.
 - **Marble Adventure** lives in `worldlabs-mcp/competition/`; `hub` only starts it.
 - **godot-mcp** makes and fetches worlds through worldlabs-mcp (`http://127.0.0.1:10865`).
 
@@ -101,15 +101,15 @@ Last reviewed: 2026-12-31, against the code of both repos.
 
 | worldlabs-mcp | GaussianCraft today | Status | Tier |
 |---|---|---|---|
-| `/avatars/place`, `/avatars/status`, `spawn_agent_avatar` | none | Missing | 8 |
-| `place_world_tv` | none | Missing | 8 |
-| `broadcast_spatial_audio`, `broadcast_spatial_notification` | none | Missing | 8 |
+| `/avatars/place`, `/avatars/status`, `spawn_agent_avatar` | `splat_stage` kind `figure`: a built-in person or a .glb with its movements (VRM files are not read) | Have | 8 |
+| `place_world_tv` | `splat_stage` kind `screen`: a video file with sound from where it stands | Have | 8 |
+| `broadcast_spatial_audio`, `broadcast_spatial_notification` | `splat_stage` kind `sound`, and action `say` with a position. In the window, not on Linux | Have | 8 |
 | `/plex/*` (browse Plex, Plex video -> world) | `plex` op: browse, clip (ffmpeg, 60 s max), generate (gated) + Media Sources panel | Have (needs a stored token) | 8 |
 | `/paintings`, `/paintings/generate` (painting collection -> world) | `paintings` op: list, generate (gated) + Media Sources panel | Have | 8 |
-| `/narration`, `/narration/stream`, `/tts/*` | none | Missing | 8 (low) |
+| `/narration`, `/narration/stream`, `/tts/*` | texts of notes, messages and tour views read aloud by eSpeak NG on this computer; one robotic voice engine, no cloud voices | Have | 8 (low) |
 | `/adb/devices` | - | Dropped (no use in GaussianCraft) | - |
-| `/scenes`, `/scenes/bake` | none (objects placed in the Spark web viewer) | Missing | 8 |
-| `/default-agent` | none (figure for the Spark web viewer) | Missing | 8 |
+| `/scenes`, `/scenes/bake` | the stage is kept per splat; `export` and `import` as .json, `film` as MP4. The things are not merged into the splat file | Have | 8 |
+| `/default-agent` | the built-in person of kind `figure` | Have | 8 |
 
 ## Service plumbing
 

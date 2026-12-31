@@ -49,6 +49,11 @@ pub const TOPICS: &[(&str, &str, &str)] = &[
         include_str!("../../../docs/help/board.md"),
     ),
     (
+        "stage",
+        "Stage: put things into a world",
+        include_str!("../../../docs/help/stage.md"),
+    ),
+    (
         "llm",
         "LLM and chat",
         include_str!("../../../docs/help/llm.md"),

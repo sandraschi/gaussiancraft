@@ -23,9 +23,11 @@ only with a separately installed program).
 |---|---|---|
 | Orbit camera | partial | Orbit, pan (right/middle/Shift-drag and Shift+arrows), fly (WASD/QE in viewport), zoom, reset. No focus-on-point. |
 | Keyboard camera | done | See `docs/target-app-parity.md` section 4; arrows orbit, Shift+arrows pan, WASD/QE fly, +/- zoom and Home resets. |
-| Camera paths | partial | `render` supports turntable sweeps (`frames`, `sweep_deg`) and keyframed camera paths (`keyframes`, `frames`) as numbered PNG sequences uploaded once to the GPU. No timeline editor or built-in MP4 muxer yet. |
+| Camera paths | partial | `render` supports turntable sweeps (`frames`, `sweep_deg`) and keyframed camera paths (`keyframes`, `frames`) as numbered PNG sequences uploaded once to the GPU. The tour of a stage is saved as MP4 (needs FFmpeg). No timeline editor. |
 | Viewport vs headless render | done | Eye-checked 2026-12-07 with the same camera: same orientation and colours (`docs/images/app-dark.png` vs `docs/screenshots/plant-front.png`). Not a pixel comparison. |
-| Measurement, grid, axes overlay | missing | |
+| Measurement | done | Two clicks in the window (2026-12-31); metres depend on the stage's units per metre. |
+| Grid, axes overlay | missing | |
+| Things in a world (stage) | partial | Pictures, videos, figures, portals, sounds, notes, sky, weather, walking, tour, film (2026-12-31). No sound in the window on Linux, no VR headset, no gamepad; rain and snow are not hidden by splats; films have no positional sound. |
 
 ## Editing
 

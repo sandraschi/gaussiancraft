@@ -7,6 +7,12 @@ New
 - Worlds panel: **Expand idea** turns a few words into a full World Labs prompt, **Refine prompt** improves one you have.
   Both use the local model from Settings > LLM, cost nothing and refuse cloud models. Agents: `splat_prompts` with
   `expand` or `refine`.
+- Stage panel: put pictures, videos, people, 3D models, portals to other worlds, sounds and notes into an open scene.
+  The splat file does not change. Sky, weather and light can be set too.
+- Walk through a scene (G) with floor and walls where there is a collider, measure distances, full screen (F11).
+- Save views, play them as a tour (T) with texts read aloud, and save the tour as an MP4 film.
+  Videos, sounds and films need FFmpeg, reading aloud needs eSpeak NG. The window plays no sound on Linux yet.
+- Agents: `splat_stage`, and `splat_render` with `stage`. Command line: `stage`, `render --stage`.
 
 ## 0.5.2 - 2026-12-30
 

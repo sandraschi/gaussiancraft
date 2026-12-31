@@ -13,6 +13,7 @@ The same topics open inside the app with F1 or Help > Help Topics.
 - [Editing](docs/help/editing.md)
 - [Formats](docs/help/formats.md)
 - [Exports and VR hand-offs](docs/help/exports.md)
+- [Stage: put things into a world](docs/help/stage.md)
 - [Work Board](docs/help/board.md)
 - [LLM and chat](docs/help/llm.md)
 - [Troubleshooting](docs/help/troubleshooting.md)
@@ -61,6 +62,8 @@ The same topics open inside the app with F1 or Help > Help Topics.
 - **Render** stills and numbered picture sequences (turntable or camera path) headless, black or transparent
   background, and a live 3D viewport in the window.
 - **Train** from video: a planned and supervised ffmpeg, COLMAP and Brush run.
+- **Stage**: pictures, videos, figures, portals, sounds and notes in a world; sky and weather; walking; a tour of
+  saved views, also as an MP4 film.
 - **World Labs Marble**: generate worlds behind a spend cap and a ledger.
 - **Studio**: box collider and rough surface mesh (GLB, STL, 3MF), recolor of grey splats, exports and VR hand-offs.
 - **Work Board** and **library** of your splats.
@@ -100,7 +103,7 @@ Open items in `docs/TIERED_PLAN.md` (as of 2026-12-31):
 - The first real local training run (needs an orbit capture).
 - Bundled skills over MCP. The chat dock itself is there (Ctrl+J, see
   [LLM and chat](docs/help/llm.md)).
-- Placing an avatar and a world TV into a world.
+- Sound in the window on Linux.
 
 ## 8. Other Crafts
 

@@ -246,8 +246,11 @@ Phase 8a - Exports and hand-offs
       (fixed), and visible apps were started hidden (Blender and Unity `open` fixed).
 
 Phase 8b - VR / spatial
-- [ ] Place an avatar (avatar-mcp) into a world; spawn an agent avatar.
-- [ ] Place a world TV; broadcast spatial audio and spatial notifications.
+- [x] Place an avatar into a world; spawn an agent avatar (2026-12-31): `stage` op, kind `figure`, a built-in
+      person or any .glb with its movements. Native, without avatar-mcp.
+- [x] Place a world TV; broadcast spatial audio and spatial notifications (2026-12-31): kinds `screen`, `sound`
+      and `note`, action `say`. Also portals, pictures, sky, weather, walking with the collider, measuring, a
+      narrated tour and its MP4. Sound in the window: not on Linux.
 
 Phase 8c - Media sources
 - [x] Plex (2026-12-06): `plex` op (CLI `plex`, MCP `splat_plex`): status, libraries, browse,
