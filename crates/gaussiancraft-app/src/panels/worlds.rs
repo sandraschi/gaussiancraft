@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use eframe::egui;
 use gaussiancraft_core::dispatch;
+use gaussiancraft_core::prompt_help::STYLES;
 use serde_json::{json, Map, Value};
 
 #[derive(Clone, Debug)]
@@ -35,6 +36,10 @@ pub struct PollUpdate {
 pub struct WorldsPanelState {
     pub action: String,
     pub prompt: String,
+    /// Style for the prompt helpers.
+    pub style: String,
+    /// The prompt a helper replaced, for "Undo".
+    pub replaced_prompt: Option<String>,
     pub kind: String,
     pub model: String,
     pub url: String,
@@ -60,6 +65,8 @@ impl Default for WorldsPanelState {
         Self {
             action: "ledger".to_string(),
             prompt: String::new(),
+            style: STYLES[0].to_string(),
+            replaced_prompt: None,
             kind: "text".to_string(),
             model: "marble-1.1".to_string(),
             url: String::new(),
@@ -87,6 +94,8 @@ pub enum WorldsUiEvent {
     /// Open Settings on the World Labs tab (API key, account check).
     OpenSettings,
     RunAction,
+    /// Ask the local LLM: arguments for the `prompts` op.
+    PromptHelper(Value),
     QuickGet(String),
     QuickFetch(String),
     GalleryFetch {
@@ -412,6 +421,15 @@ impl WorldsPanelState {
         self.confirm_delete = false;
     }
 
+    /// Take in what a prompt helper wrote. The old text stays one click away, and
+    /// a spend confirmation given for the old text does not carry over.
+    pub fn ingest_helper(&mut self, value: &Value) {
+        if let Some(p) = value["prompt"].as_str() {
+            self.replaced_prompt = Some(std::mem::replace(&mut self.prompt, p.to_string()));
+            self.confirm_spend = false;
+        }
+    }
+
     pub fn fetch_args_for(world_id: &str, dest: &str) -> Value {
         let mut v = json!({"action": "fetch", "world_id": world_id});
         if !dest.trim().is_empty() {
@@ -467,8 +485,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut WorldsPanelState) -> WorldsUiEvent {
                     .labelled_by(label.id);
             });
             let label = ui.label("prompt:");
-            ui.text_edit_singleline(&mut state.prompt)
-                .labelled_by(label.id);
+            ui.add(
+                egui::TextEdit::multiline(&mut state.prompt)
+                    .desired_rows(4)
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(label.id);
+            if let Some(args) = prompt_helpers(ui, state) {
+                event = WorldsUiEvent::PromptHelper(args);
+            }
             if matches!(state.kind.as_str(), "image" | "video") {
                 let label = ui.label("https url (or local file / media_asset_id below):");
                 ui.text_edit_singleline(&mut state.url)
@@ -646,4 +671,79 @@ pub fn show(ui: &mut egui::Ui, state: &mut WorldsPanelState) -> WorldsUiEvent {
         }
     });
     event
+}
+
+/// Style picker and the two helper buttons. Returns the call to make.
+fn prompt_helpers(ui: &mut egui::Ui, state: &mut WorldsPanelState) -> Option<Value> {
+    let mut call = None;
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label("style");
+        egui::ComboBox::from_id_salt("worlds_prompt_style")
+            .selected_text(state.style.clone())
+            .show_ui(ui, |ui| {
+                for s in STYLES {
+                    ui.selectable_value(&mut state.style, (*s).to_string(), *s);
+                }
+            })
+            .response
+            .labelled_by(label.id);
+        let text = state.prompt.trim();
+        ui.add_enabled_ui(!text.is_empty(), |ui| {
+            if ui.button("Expand idea").clicked() {
+                call = Some(json!({"action": "expand", "idea": text, "style": state.style}));
+            }
+            if ui.button("Refine prompt").clicked() {
+                call = Some(json!({"action": "refine", "prompt": text, "style": state.style}));
+            }
+        });
+        if state.replaced_prompt.is_some() && ui.button("Undo prompt change").clicked() {
+            if let Some(old) = state.replaced_prompt.take() {
+                state.prompt = old;
+                state.confirm_spend = false;
+            }
+        }
+    });
+    ui.small("Uses the local model from Settings > LLM. Free; nothing goes to World Labs.");
+    call
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn a_helper_replaces_the_prompt_disarms_spending_and_can_be_undone() {
+        let state = WorldsPanelState {
+            action: "generate".into(),
+            prompt: "misty garden".into(),
+            confirm_spend: true,
+            ..Default::default()
+        };
+        let mut h = egui_kittest::Harness::new_ui_state(
+            |ui, (state, sent): &mut (WorldsPanelState, Option<Value>)| {
+                if let WorldsUiEvent::PromptHelper(args) = show(ui, state) {
+                    *sent = Some(args);
+                }
+            },
+            (state, None),
+        );
+        h.get_by_label("Expand idea").click();
+        h.run();
+        let sent = h.state().1.clone().unwrap();
+        assert_eq!(sent["action"], "expand");
+        assert_eq!(sent["idea"], "misty garden");
+
+        h.state_mut()
+            .0
+            .ingest_helper(&json!({"prompt": "A walled garden."}));
+        h.run();
+        assert_eq!(h.state().0.prompt, "A walled garden.");
+        assert!(!h.state().0.confirm_spend, "new text needs a new yes");
+
+        h.get_by_label("Undo prompt change").click();
+        h.run();
+        assert_eq!(h.state().0.prompt, "misty garden");
+    }
 }

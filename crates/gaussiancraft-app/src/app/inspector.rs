@@ -129,6 +129,7 @@ impl SplatApp {
                 WorldsUiEvent::None => {}
                 WorldsUiEvent::OpenSettings => self.open_settings(SettingsTab::WorldLabs),
                 WorldsUiEvent::RunAction => self.do_worlds(),
+                WorldsUiEvent::PromptHelper(args) => self.run_op("prompts", args),
                 WorldsUiEvent::QuickGet(id) => {
                     self.worlds.world_id = id.clone();
                     self.do_worlds_args(json!({"action": "get", "world_id": id}));

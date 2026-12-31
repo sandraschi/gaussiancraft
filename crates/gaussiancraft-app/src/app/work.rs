@@ -212,6 +212,7 @@ impl SplatApp {
                     self.refresh_credit_chip();
                 }
             }
+            "prompts" => self.worlds.ingest_helper(&v),
             "plex" | "paintings" => {
                 self.media.ingest_result(op, &v);
                 if v["dry_run"] == false {
