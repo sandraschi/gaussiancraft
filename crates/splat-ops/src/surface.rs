@@ -179,6 +179,54 @@ fn close_diagonals(occ: &mut [bool], row: usize, layer: usize) {
     }
 }
 
+/// Keep only the largest 6-connected component of occupied voxels in `occ`,
+/// dropping detached floating islands before meshing.
+fn keep_largest_component(occ: &mut [bool], nx: usize, ny: usize, nz: usize) {
+    let idx = |x: usize, y: usize, z: usize| (z * ny + y) * nx + x;
+    let mut visited = vec![false; occ.len()];
+    let mut best: Vec<usize> = Vec::new();
+    let mut queue = Vec::new();
+
+    for z in 1..(nz - 1) {
+        for y in 1..(ny - 1) {
+            for x in 1..(nx - 1) {
+                let start = idx(x, y, z);
+                if !occ[start] || visited[start] {
+                    continue;
+                }
+                visited[start] = true;
+                queue.clear();
+                queue.push((x, y, z));
+                let mut comp = Vec::new();
+                while let Some((cx, cy, cz)) = queue.pop() {
+                    comp.push(idx(cx, cy, cz));
+                    for (ax, ay, az) in [
+                        (cx - 1, cy, cz),
+                        (cx + 1, cy, cz),
+                        (cx, cy - 1, cz),
+                        (cx, cy + 1, cz),
+                        (cx, cy, cz - 1),
+                        (cx, cy, cz + 1),
+                    ] {
+                        let ni = idx(ax, ay, az);
+                        if occ[ni] && !visited[ni] {
+                            visited[ni] = true;
+                            queue.push((ax, ay, az));
+                        }
+                    }
+                }
+                if comp.len() > best.len() {
+                    best = comp;
+                }
+            }
+        }
+    }
+    occ.fill(false);
+    for i in best {
+        occ[i] = true;
+    }
+}
+
 /// Build a closed voxel-hull surface mesh from splat positions in Y-up (RUB)
 /// coordinates, keeping splats with `sigmoid(opacity) >= min_opacity`.
 /// `resolution` (8..=128) sets the voxel count along the longest axis; `scale`
@@ -188,6 +236,18 @@ pub fn voxel_surface(
     resolution: u32,
     min_opacity: f32,
     scale: f32,
+) -> Result<TriMesh> {
+    voxel_surface_filtered(splats, resolution, min_opacity, scale, false)
+}
+
+/// Like [`voxel_surface`], with optional `keep_largest` to drop detached floating
+/// voxel islands so the output is one single printable solid.
+pub fn voxel_surface_filtered(
+    splats: &Splats,
+    resolution: u32,
+    min_opacity: f32,
+    scale: f32,
+    keep_largest: bool,
 ) -> Result<TriMesh> {
     if !(8..=128).contains(&resolution) {
         return Err(FormatError::Invalid(
@@ -249,6 +309,9 @@ pub fn voxel_surface(
         let iy = (((p[1] - min[1]) * inv).floor() as usize).min(ny - 3) + 1;
         let iz = (((p[2] - min[2]) * inv).floor() as usize).min(nz - 3) + 1;
         occ[idx(ix, iy, iz)] = true;
+    }
+    if keep_largest {
+        keep_largest_component(&mut occ, nx, ny, nz);
     }
     close_diagonals(&mut occ, nx, nx * ny);
 
@@ -689,5 +752,26 @@ mod tests {
         assert!(text.contains("3D/3dmodel.model"));
         assert!(text.contains("unit=\"millimeter\""));
         assert!(text.contains("<triangle v1="));
+    }
+
+    #[test]
+    fn keep_largest_drops_detached_islands() {
+        let mut s = synthetic(28, 0, 2);
+        s.opacities.fill(4.0);
+        let mut k = 0;
+        for x in 0..3 {
+            for y in 0..3 {
+                for z in 0..3 {
+                    s.positions[k] = [x as f32 * 0.05, y as f32 * 0.05, z as f32 * 0.05];
+                    k += 1;
+                }
+            }
+        }
+        // One detached floating splat far from the 3x3x3 cluster.
+        s.positions[27] = [1.0, 0.0, 0.0];
+        let all = voxel_surface_filtered(&s, 16, 0.5, 1.0, false).unwrap();
+        let single = voxel_surface_filtered(&s, 16, 0.5, 1.0, true).unwrap();
+        assert!(single.triangles.len() < all.triangles.len());
+        assert!(check_watertight(&single).watertight);
     }
 }

@@ -9,6 +9,7 @@
 #![deny(clippy::todo)]
 
 pub mod color;
+pub mod decimate;
 pub mod mesh;
 pub mod recolor;
 pub mod sh_rot;
@@ -48,6 +49,53 @@ pub fn take(s: &Splats, idx: &[usize]) -> Splats {
     out
 }
 
+/// Spatial mask used to restrict an edit (`color`, `opacity`) to part of a scene.
+#[derive(Clone, Copy, Debug)]
+pub enum Region {
+    Box { min: [f32; 3], max: [f32; 3] },
+    Sphere { center: [f32; 3], radius: f32 },
+}
+
+impl Region {
+    pub fn validate(&self) -> Result<()> {
+        match *self {
+            Region::Box { min, max } => {
+                for k in 0..3 {
+                    if !(min[k].is_finite() && max[k].is_finite()) || min[k] > max[k] {
+                        return Err(FormatError::Invalid(
+                            "region box needs finite min <= max on every axis".into(),
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            Region::Sphere { center, radius } => {
+                if !center.iter().all(|v| v.is_finite()) || !(radius.is_finite() && radius > 0.0) {
+                    return Err(FormatError::Invalid(
+                        "region sphere needs finite center and positive radius".into(),
+                    ));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub fn contains(&self, p: [f32; 3]) -> bool {
+        if !p.iter().all(|v| v.is_finite()) {
+            return false;
+        }
+        match *self {
+            Region::Box { min, max } => (0..3).all(|k| p[k] >= min[k] && p[k] <= max[k]),
+            Region::Sphere { center, radius } => {
+                let dx = p[0] - center[0];
+                let dy = p[1] - center[1];
+                let dz = p[2] - center[2];
+                dx * dx + dy * dy + dz * dz <= radius * radius
+            }
+        }
+    }
+}
+
 /// Keep splats whose position is inside (or, with `invert`, outside) the box.
 /// Splats with a non-finite position are always dropped.
 pub fn crop_aabb(s: &Splats, min: [f32; 3], max: [f32; 3], invert: bool) -> Result<Splats> {
@@ -68,6 +116,62 @@ pub fn crop_aabb(s: &Splats, min: [f32; 3], max: [f32; 3], invert: bool) -> Resu
             }
             let inside = (0..3).all(|k| p[k] >= min[k] && p[k] <= max[k]);
             inside != invert
+        })
+        .map(|(i, _)| i)
+        .collect();
+    Ok(take(s, &idx))
+}
+
+/// Keep splats inside (or, with `invert`, outside) a sphere.
+/// Splats with a non-finite position are always dropped.
+pub fn crop_sphere(s: &Splats, center: [f32; 3], radius: f32, invert: bool) -> Result<Splats> {
+    if !center.iter().all(|v| v.is_finite()) || !(radius.is_finite() && radius > 0.0) {
+        return Err(FormatError::Invalid(
+            "crop sphere needs finite center and positive radius".into(),
+        ));
+    }
+    let r2 = f64::from(radius) * f64::from(radius);
+    let idx: Vec<usize> = s
+        .positions
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| {
+            if !p.iter().all(|v| v.is_finite()) {
+                return false;
+            }
+            let dx = f64::from(p[0]) - f64::from(center[0]);
+            let dy = f64::from(p[1]) - f64::from(center[1]);
+            let dz = f64::from(p[2]) - f64::from(center[2]);
+            let inside = dx * dx + dy * dy + dz * dz <= r2;
+            inside != invert
+        })
+        .map(|(i, _)| i)
+        .collect();
+    Ok(take(s, &idx))
+}
+
+/// Keep splats on the positive side `dot(p - point, normal) >= 0` of a plane
+/// (or the negative side when `invert` is true). Non-finite positions are dropped.
+pub fn crop_plane(s: &Splats, point: [f32; 3], normal: [f32; 3], invert: bool) -> Result<Splats> {
+    let n2 = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2];
+    if !point.iter().all(|v| v.is_finite()) || !(n2.is_finite() && n2 > 1e-12) {
+        return Err(FormatError::Invalid(
+            "crop plane needs finite point and non-zero finite normal".into(),
+        ));
+    }
+    let idx: Vec<usize> = s
+        .positions
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| {
+            if !p.iter().all(|v| v.is_finite()) {
+                return false;
+            }
+            let d = (p[0] - point[0]) * normal[0]
+                + (p[1] - point[1]) * normal[1]
+                + (p[2] - point[2]) * normal[2];
+            let keep_pos = d >= 0.0;
+            keep_pos != invert
         })
         .map(|(i, _)| i)
         .collect();
@@ -211,13 +315,26 @@ pub fn prune(s: &Splats, p: &Prune) -> Result<Splats> {
 
 /// Multiply every splat's linear opacity (`sigmoid(o)`) by `factor`, clamped to `(0, 1)`.
 pub fn scale_opacity(s: &Splats, factor: f32) -> Result<Splats> {
+    scale_opacity_in_region(s, factor, None)
+}
+
+/// Multiply linear opacity by `factor` for splats inside `region` (or all splats when `None`).
+pub fn scale_opacity_in_region(s: &Splats, factor: f32, region: Option<Region>) -> Result<Splats> {
     if !(factor.is_finite() && factor > 0.0) {
         return Err(FormatError::Invalid(
             "opacity scale must be a finite positive number".into(),
         ));
     }
+    if let Some(r) = region {
+        r.validate()?;
+    }
     let mut out = s.clone();
-    for o in &mut out.opacities {
+    for (i, o) in out.opacities.iter_mut().enumerate() {
+        if let Some(r) = region {
+            if !r.contains(out.positions[i]) {
+                continue;
+            }
+        }
         if o.is_finite() {
             *o = logit(sigmoid(*o) * factor);
         }
@@ -503,6 +620,38 @@ mod tests {
         }
         assert!(scale_opacity(&s, 0.0).is_err());
         assert!(scale_opacity(&s, -1.0).is_err());
+    }
+
+    #[test]
+    fn crop_sphere_and_plane_partition_cleanly() {
+        let s = synthetic(500, 1, 11);
+        let inside = crop_sphere(&s, [0.0; 3], 2.5, false).unwrap();
+        let outside = crop_sphere(&s, [0.0; 3], 2.5, true).unwrap();
+        assert_eq!(inside.len() + outside.len(), 500);
+        assert!(!inside.is_empty() && !outside.is_empty());
+        assert!(crop_sphere(&s, [0.0; 3], 0.0, false).is_err());
+
+        let pos = crop_plane(&s, [0.0; 3], [0.0, 1.0, 0.0], false).unwrap();
+        let neg = crop_plane(&s, [0.0; 3], [0.0, 1.0, 0.0], true).unwrap();
+        assert_eq!(pos.len() + neg.len(), 500);
+        assert!(pos.positions.iter().all(|p| p[1] >= 0.0));
+        assert!(neg.positions.iter().all(|p| p[1] < 0.0));
+        assert!(crop_plane(&s, [0.0; 3], [0.0; 3], false).is_err());
+    }
+
+    #[test]
+    fn region_opacity_modifies_only_matching_splats() {
+        let mut s = synthetic(2, 0, 9);
+        s.positions[0] = [0.0, 0.0, 0.0];
+        s.positions[1] = [10.0, 0.0, 0.0];
+        s.opacities = vec![0.0, 0.0];
+        let r = Region::Sphere {
+            center: [0.0; 3],
+            radius: 1.0,
+        };
+        let out = scale_opacity_in_region(&s, 0.5, Some(r)).unwrap();
+        assert!((sigmoid(out.opacities[0]) - 0.25).abs() < 1e-4);
+        assert!((sigmoid(out.opacities[1]) - 0.5).abs() < 1e-4);
     }
 
     #[test]

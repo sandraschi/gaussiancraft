@@ -6,6 +6,8 @@
 
 use splat_formats::{FormatError, Result, Splats};
 
+use crate::Region;
+
 /// 3DGS DC scale: `rgb = 0.5 + SH_C0 * dc`.
 const SH_C0: f32 = 0.282_094_8;
 
@@ -81,7 +83,19 @@ fn rotate_hue(rgb: [f32; 3], cos_a: f32, sin_a: f32) -> [f32; 3] {
 }
 
 pub fn adjust_color(s: &Splats, c: &ColorAdjust) -> Result<Splats> {
+    adjust_color_in_region(s, c, None)
+}
+
+/// Apply colour adjustments to splats inside `region` (or all splats when `None`).
+pub fn adjust_color_in_region(
+    s: &Splats,
+    c: &ColorAdjust,
+    region: Option<Region>,
+) -> Result<Splats> {
     validate(c)?;
+    if let Some(r) = region {
+        r.validate()?;
+    }
     let gain = 2.0f32.powf(c.exposure);
     let has_hue = c.hue_deg.abs() > 1e-6;
     let (cos_h, sin_h) = if has_hue {
@@ -91,7 +105,12 @@ pub fn adjust_color(s: &Splats, c: &ColorAdjust) -> Result<Splats> {
         (1.0, 0.0)
     };
     let mut out = s.clone();
-    for dc in &mut out.sh_dc {
+    for (i, dc) in out.sh_dc.iter_mut().enumerate() {
+        if let Some(r) = region {
+            if !r.contains(out.positions[i]) {
+                continue;
+            }
+        }
         if !dc.iter().all(|v| v.is_finite()) {
             continue;
         }
