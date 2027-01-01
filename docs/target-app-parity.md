@@ -23,9 +23,9 @@ measured parity report. `docs/gaps.md` has the detail per area.
 | View | Orbit, pan, fly, focus | Orbit, pan, fly (WASD/QE), zoom, reset | partial |
 | Select | Brush, lasso, box, sphere selection | none | missing |
 | Clean | Delete selected, delete floaters | Prune by opacity, max scale, box, or spatial neighbor-count floaters | partial |
-| Crop | Interactive box | Numeric box | partial |
+| Crop | Interactive box | Numeric box, sphere and plane (`crop`, `crop_sphere`, `crop_plane`) | partial |
 | Transform | Gizmo move, rotate, scale | Numeric translate, rotate (with SH bands 1-3), uniform scale | partial |
-| Colour | Per-selection colour and opacity adjust | Recolour near-grey splats with a recipe; scene-wide exposure, brightness, contrast, saturation, hue and opacity scale | partial |
+| Colour | Per-selection colour and opacity adjust | Recolour near-grey splats with a recipe; global or box/sphere-region exposure, brightness, contrast, saturation, hue and opacity scale | partial |
 | Camera path | Keyframes, flythrough render | Turntable and keyframed PNG sequences (`render` with `frames`/`keyframes`) | partial |
 | Merge | Multiple scenes in one document | `merge` 2 to 64 files | done |
 | Export | PLY, compressed PLY, SPZ, viewer HTML | PLY, `.compressed.ply`, SPZ, `.splat`; GLB/STL/3MF meshes; Blender, Unity, Resonite and Overte hand-offs | partial |

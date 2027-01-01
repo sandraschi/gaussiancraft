@@ -40,14 +40,14 @@ pub fn tools_list() -> Value {
         },
         {
             "name": "splat_edit",
-            "description": "Edit a splat file with an ordered pipeline of steps, written to a new file. Edits run in RDF (x right, y down, z front). Steps: {op:'crop',min:[x,y,z],max:[x,y,z],invert?}, {op:'prune',min_opacity?(0..1),max_scale?,drop_non_finite?,floater_radius?,min_neighbors?}, {op:'opacity',scale}, {op:'color',exposure?,brightness?,contrast?,saturation?,hue_deg?}, {op:'transform',translate?:[x,y,z],scale?,rotate?:{axis:[x,y,z],degrees}}, {op:'reduce_sh',degree:0..3}. Unknown keys are errors. An edit that leaves no splats, or makes values that are not finite, writes nothing. Rotation rotates SH bands 1 to 3 as well as positions and orientations.",
+            "description": "Edit a splat file with an ordered pipeline of steps, written to a new file. Edits run in RDF (x right, y down, z front). Steps: {op:'crop',min:[x,y,z],max:[x,y,z],invert?}, {op:'crop_sphere',center:[x,y,z],radius,invert?}, {op:'crop_plane',point:[x,y,z],normal:[x,y,z],invert?}, {op:'decimate',max_count?|ratio?}, {op:'prune',min_opacity?(0..1),max_scale?,drop_non_finite?,floater_radius?,min_neighbors?}, {op:'opacity',scale,region?}, {op:'color',exposure?,brightness?,contrast?,saturation?,hue_deg?,region?}, {op:'transform',translate?:[x,y,z],scale?,rotate?:{axis:[x,y,z],degrees}}, {op:'reduce_sh',degree:0..3}. Optional region on opacity/color is {min,max} or {center,radius}. Unknown keys are errors. An edit that leaves no splats, or makes values that are not finite, writes nothing. Rotation rotates SH bands 1 to 3 as well as positions and orientations.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "input": {"type": "string"},
                     "output": {"type": "string"},
                     "overwrite": {"type": "boolean", "default": false},
-                    "steps": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "object", "properties": {"op": {"type": "string", "enum": ["crop", "prune", "opacity", "color", "transform", "reduce_sh"]}}, "required": ["op"]}}
+                    "steps": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "object", "properties": {"op": {"type": "string", "enum": ["crop", "crop_sphere", "crop_plane", "decimate", "prune", "opacity", "color", "transform", "reduce_sh"]}}, "required": ["op"]}}
                 },
                 "required": ["input", "output", "steps"]
             }
@@ -270,6 +270,7 @@ pub fn tools_list() -> Value {
                     "resolution": {"type": "integer", "minimum": 8, "maximum": 128, "default": 32, "description": "Voxel resolution along the longest axis (surface mode)"},
                     "min_opacity": {"type": "number", "default": 0.1, "description": "Minimum linear opacity 0..1 for surface mode"},
                     "scale": {"type": "number", "default": 1.0, "description": "Coordinate scale factor (e.g. for millimetre STL export)"},
+                    "keep_largest": {"type": "boolean", "default": false, "description": "Keep only the largest connected solid in surface mode"},
                     "overwrite": {"type": "boolean", "default": false}
                 },
                 "required": ["input", "output"]

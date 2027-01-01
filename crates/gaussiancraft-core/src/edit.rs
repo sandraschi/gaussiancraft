@@ -5,11 +5,12 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 use splat_formats::{Coords, Splats};
-use splat_ops::color::{adjust_color, ColorAdjust};
+use splat_ops::color::{adjust_color_in_region, ColorAdjust};
+use splat_ops::decimate::{decimate, decimate_ratio};
 use splat_ops::{
-    crop_aabb, merge as merge_sets, prune, quat_axis_angle, reduce_sh, scale_opacity, transform,
+    crop_aabb, crop_plane, crop_sphere, merge as merge_sets, prune, quat_axis_angle, reduce_sh,
+    scale_opacity_in_region, transform, Prune, Region, Transform,
 };
-use splat_ops::{Prune, Transform};
 
 use crate::error::{Error, Result};
 use crate::ops::{format_of, load, save};
@@ -105,6 +106,32 @@ fn check_output(output: &Path, overwrite: bool) -> Result<()> {
     Ok(())
 }
 
+fn parse_region(step: &Value) -> Result<Option<Region>> {
+    let Some(r) = step.get("region") else {
+        return Ok(None);
+    };
+    if r.is_null() {
+        return Ok(None);
+    }
+    if r.get("min").is_some() || r.get("max").is_some() {
+        only_keys("region", r, &["min", "max"])?;
+        let min = vec3(r, "min")?.ok_or_else(|| Error::Invalid("region box needs 'min'".into()))?;
+        let max = vec3(r, "max")?.ok_or_else(|| Error::Invalid("region box needs 'max'".into()))?;
+        Ok(Some(Region::Box { min, max }))
+    } else if r.get("center").is_some() || r.get("radius").is_some() {
+        only_keys("region", r, &["center", "radius"])?;
+        let center = vec3(r, "center")?
+            .ok_or_else(|| Error::Invalid("region sphere needs 'center'".into()))?;
+        let radius = num(r, "radius")?
+            .ok_or_else(|| Error::Invalid("region sphere needs 'radius'".into()))?;
+        Ok(Some(Region::Sphere { center, radius }))
+    } else {
+        Err(Error::Invalid(
+            "region must be {min, max} or {center, radius}".into(),
+        ))
+    }
+}
+
 fn apply(s: &Splats, step: &Value) -> Result<Splats> {
     let op = step
         .get("op")
@@ -119,6 +146,48 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
                 vec3(step, "max")?.ok_or_else(|| Error::Invalid("crop needs 'max'".into()))?;
             let invert = flag(step, "invert", false)?;
             Ok(crop_aabb(s, min, max, invert)?)
+        }
+        "crop_sphere" => {
+            only_keys("crop_sphere", step, &["op", "center", "radius", "invert"])?;
+            let center = vec3(step, "center")?
+                .ok_or_else(|| Error::Invalid("crop_sphere needs 'center'".into()))?;
+            let radius = num(step, "radius")?
+                .ok_or_else(|| Error::Invalid("crop_sphere needs 'radius'".into()))?;
+            let invert = flag(step, "invert", false)?;
+            Ok(crop_sphere(s, center, radius, invert)?)
+        }
+        "crop_plane" => {
+            only_keys("crop_plane", step, &["op", "point", "normal", "invert"])?;
+            let point = vec3(step, "point")?
+                .ok_or_else(|| Error::Invalid("crop_plane needs 'point'".into()))?;
+            let normal = vec3(step, "normal")?
+                .ok_or_else(|| Error::Invalid("crop_plane needs 'normal'".into()))?;
+            let invert = flag(step, "invert", false)?;
+            Ok(crop_plane(s, point, normal, invert)?)
+        }
+        "decimate" => {
+            only_keys("decimate", step, &["op", "max_count", "ratio"])?;
+            let max_count = match step.get("max_count") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or_else(|| {
+                            Error::Invalid("'max_count' must be a positive integer".into())
+                        })?,
+                ),
+            };
+            let ratio = num(step, "ratio")?;
+            match (max_count, ratio) {
+                (Some(n), None) => Ok(decimate(s, n)?),
+                (None, Some(r)) => Ok(decimate_ratio(s, r)?),
+                (Some(_), Some(_)) => Err(Error::Invalid(
+                    "decimate takes either 'max_count' or 'ratio', not both".into(),
+                )),
+                (None, None) => Err(Error::Invalid(
+                    "decimate needs 'max_count' or 'ratio'".into(),
+                )),
+            }
         }
         "prune" => {
             only_keys(
@@ -153,10 +222,11 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
             Ok(prune(s, &p)?)
         }
         "opacity" => {
-            only_keys("opacity", step, &["op", "scale"])?;
+            only_keys("opacity", step, &["op", "scale", "region"])?;
             let factor = num(step, "scale")?
                 .ok_or_else(|| Error::Invalid("opacity needs 'scale'".into()))?;
-            Ok(scale_opacity(s, factor)?)
+            let region = parse_region(step)?;
+            Ok(scale_opacity_in_region(s, factor, region)?)
         }
         "color" => {
             only_keys(
@@ -169,6 +239,7 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
                     "contrast",
                     "saturation",
                     "hue_deg",
+                    "region",
                 ],
             )?;
             let d = ColorAdjust::default();
@@ -179,7 +250,8 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
                 saturation: num(step, "saturation")?.unwrap_or(d.saturation),
                 hue_deg: num(step, "hue_deg")?.unwrap_or(d.hue_deg),
             };
-            Ok(adjust_color(s, &c)?)
+            let region = parse_region(step)?;
+            Ok(adjust_color_in_region(s, &c, region)?)
         }
         "transform" => {
             only_keys("transform", step, &["op", "translate", "scale", "rotate"])?;
@@ -211,7 +283,7 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
             Ok(reduce_sh(s, d as u8)?)
         }
         other => Err(Error::Invalid(format!(
-            "unknown step op '{other}' (crop, prune, opacity, color, transform, reduce_sh)"
+            "unknown step op '{other}' (crop, crop_sphere, crop_plane, decimate, prune, opacity, color, transform, reduce_sh)"
         ))),
     }
 }
@@ -368,13 +440,17 @@ mod tests {
             "edit",
             &json!({"input": a, "output": b, "steps": [
                 {"op": "transform", "rotate": {"axis": [0, 0, 1], "degrees": 35}},
-                {"op": "opacity", "scale": 0.75},
-                {"op": "color", "exposure": 0.25, "saturation": 1.1, "hue_deg": 15},
+                {"op": "opacity", "scale": 0.75, "region": {"center": [0, 0, 0], "radius": 10.0}},
+                {"op": "color", "exposure": 0.25, "saturation": 1.1, "hue_deg": 15, "region": {"min": [-10, -10, -10], "max": [10, 10, 10]}},
+                {"op": "crop_sphere", "center": [0, 0, 0], "radius": 20.0},
+                {"op": "crop_plane", "point": [0, -20, 0], "normal": [0, 1, 0]},
+                {"op": "decimate", "max_count": 8},
                 {"op": "prune", "floater_radius": 5.0, "min_neighbors": 1}
             ]}),
         )
         .unwrap();
         assert_eq!(r["sh_degree"], 3);
+        assert!(r["splats_out"].as_u64().unwrap() <= 8);
         assert!(std::path::Path::new(&b).exists());
     }
 

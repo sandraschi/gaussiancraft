@@ -15,7 +15,7 @@ only with a separately installed program).
 | `.splat` | done | Own reader and writer since 0.5.0 (2026-12-26). |
 | `.ksplat`, `.sog`, splat GLB | external | Converted through PlayCanvas `splat-transform`, not by our own codec. Downloaded only after a yes. |
 | Compressed PLY (quantised chunks) | done | Native `.compressed.ply` reader and writer (auto-detected by `ply::read`, written for `.compressed.ply` output; supports 12/18-float chunks and SH bands 0 to 3). |
-| Very large scenes | partial | The viewport uses the adapter's real limits. No level of detail or streaming: a scene that does not fit in GPU memory fails to load. |
+| Very large scenes | partial | The viewport uses the adapter's real limits. `decimate` reduces splat count by visual importance (`max_count` or `ratio`). No level-of-detail streaming yet. |
 
 ## Viewing
 
@@ -33,11 +33,11 @@ only with a separately installed program).
 
 | Area | Status | Detail |
 |---|---|---|
-| Crop | partial | Axis-aligned box by numbers (`edit` step `crop`). No interactive box gizmo, no sphere or plane crop. |
+| Crop | partial | Numeric box (`crop`), sphere (`crop_sphere`), and half-space plane (`crop_plane`) crops. No interactive viewport gizmo. |
 | Selection | missing | No click, brush, lasso or box selection in the viewport. Every edit applies to the whole scene or a numeric box. |
 | Delete selected / floaters | partial | `prune` by minimum opacity, max scale, box (`crop`), and spatial neighbor-count floater removal (`floater_radius`, `min_neighbors`). No viewport brush selection. |
 | Transform | done | Translate, uniform scale, rotate about an axis (including real SH band rotation for degrees 1 to 3). |
-| Colour | partial | `recolor` tints near-grey splats with a recipe; `color` edit step adjusts exposure, brightness, contrast, saturation and hue across all splats. No per-selection colour adjust. |
+| Colour | partial | `recolor` tints near-grey splats with a recipe; `color` adjusts exposure, brightness, contrast, saturation and hue globally or inside a box/sphere `region`. No viewport brush selection. |
 | Opacity | done | `prune` by threshold and `opacity` step to scale linear opacity. |
 | SH bands | done | `reduce_sh` to a lower degree. |
 | Merge | done | 2 to 64 files, mixed formats and SH degrees. |
@@ -80,7 +80,7 @@ To be filled later; no particular model is needed for this work.
 
 | Area | Status | Detail |
 |---|---|---|
-| Surface mesh from a trained splat | partial | `mesh` supports `mode="box"` (bounding box collider) and `mode="surface"` (voxel-hull surface mesh from splats above `min_opacity`, 8 to 128 resolution). It may hold loose parts. No smooth marching-cubes or Poisson reconstruction yet. |
+| Surface mesh from a trained splat | partial | `mesh` supports `mode="box"` (bounding box collider) and `mode="surface"` (voxel-hull surface mesh from splats above `min_opacity`, 8 to 128 resolution, with `keep_largest=true` to drop loose parts). No smooth marching-cubes or Poisson reconstruction yet. |
 | Printable output (STL, 3MF) | done | `mesh` writes binary `.glb`, binary `.stl` and `.3mf` packages (with optional `scale` factor). |
 | Watertight check and repair | partial | `mesh` runs an oriented 2-manifold half-edge check and reports `watertight`, `boundary_edges`, `non_manifold_edges` and `signed_volume`. The surface mesh is closed by construction (cubes that touch along an edge only are joined). No repair of other meshes. |
 | Real-world scale | missing | Nothing sets or records absolute size. A mesh from photos has no millimetres unless a ruler or marker in the shot is used to scale it, or the person types one known dimension. |

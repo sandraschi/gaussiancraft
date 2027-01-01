@@ -78,7 +78,9 @@ pub fn mesh_op(args: &Value) -> Result<Value> {
                 .map(|x| x as f32)
                 .ok_or_else(|| Error::Invalid("'min_opacity' must be a finite number".into()))?,
         };
-        let m = surface::voxel_surface(&splats, resolution, min_opacity, scale)?;
+        let keep_largest = flag(args, "keep_largest");
+        let m =
+            surface::voxel_surface_filtered(&splats, resolution, min_opacity, scale, keep_largest)?;
         let finite = splats
             .positions
             .iter()
