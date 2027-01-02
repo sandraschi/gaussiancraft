@@ -8,8 +8,9 @@ use splat_formats::{Coords, Splats};
 use splat_ops::color::{adjust_color_in_region, ColorAdjust};
 use splat_ops::decimate::{decimate, decimate_ratio};
 use splat_ops::{
-    crop_aabb, crop_plane, crop_sphere, merge as merge_sets, prune, quat_axis_angle, reduce_sh,
-    scale_opacity_in_region, transform, Prune, Region, Transform,
+    center, crop_aabb, crop_plane, crop_sphere, merge as merge_sets, prune, quat_axis_angle,
+    reduce_sh, scale_opacity_in_region, scale_to_size, transform, CenterMode, Prune, Region,
+    Transform,
 };
 
 use crate::error::{Error, Result};
@@ -282,8 +283,40 @@ fn apply(s: &Splats, step: &Value) -> Result<Splats> {
                 .ok_or_else(|| Error::Invalid("reduce_sh needs 'degree' 0..=3".into()))?;
             Ok(reduce_sh(s, d as u8)?)
         }
+        "center" => {
+            only_keys("center", step, &["op", "mode"])?;
+            let mode = match step.get("mode").and_then(Value::as_str).unwrap_or("origin") {
+                "origin" => CenterMode::Origin,
+                "ground" => CenterMode::Ground,
+                other => {
+                    return Err(Error::Invalid(format!(
+                        "unknown center mode '{other}' (origin, ground)"
+                    )))
+                }
+            };
+            Ok(center(s, mode)?)
+        }
+        "scale_to_size" => {
+            only_keys("scale_to_size", step, &["op", "target_size", "axis"])?;
+            let target_size = num(step, "target_size")?
+                .ok_or_else(|| Error::Invalid("scale_to_size needs 'target_size'".into()))?;
+            let axis = match step.get("axis") {
+                None | Some(Value::Null) => None,
+                Some(v) => match v.as_str() {
+                    Some("x") | Some("X") => Some(0),
+                    Some("y") | Some("Y") => Some(1),
+                    Some("z") | Some("Z") => Some(2),
+                    _ => {
+                        return Err(Error::Invalid(
+                            "'axis' must be 'x', 'y' or 'z'".into(),
+                        ))
+                    }
+                },
+            };
+            Ok(scale_to_size(s, target_size, axis)?)
+        }
         other => Err(Error::Invalid(format!(
-            "unknown step op '{other}' (crop, crop_sphere, crop_plane, decimate, prune, opacity, color, transform, reduce_sh)"
+            "unknown step op '{other}' (crop, crop_sphere, crop_plane, decimate, prune, opacity, color, transform, center, scale_to_size, reduce_sh)"
         ))),
     }
 }
@@ -445,7 +478,9 @@ mod tests {
                 {"op": "crop_sphere", "center": [0, 0, 0], "radius": 20.0},
                 {"op": "crop_plane", "point": [0, -20, 0], "normal": [0, 1, 0]},
                 {"op": "decimate", "max_count": 8},
-                {"op": "prune", "floater_radius": 5.0, "min_neighbors": 1}
+                {"op": "center", "mode": "ground"},
+                {"op": "scale_to_size", "target_size": 100.0},
+                {"op": "prune", "floater_radius": 500.0, "min_neighbors": 1}
             ]}),
         )
         .unwrap();

@@ -17,7 +17,7 @@ pub mod surface;
 
 use std::collections::HashMap;
 
-use splat_formats::{rest_coeffs, FormatError, Result, Splats};
+use splat_formats::{rest_coeffs, Coords, FormatError, Result, Splats};
 
 fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x).exp())
@@ -451,6 +451,85 @@ pub fn transform(s: &Splats, t: &Transform) -> Result<Splats> {
     Ok(out)
 }
 
+/// Alignment mode for [`center`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CenterMode {
+    /// Bounding-box centre moved to `(0, 0, 0)`.
+    Origin,
+    /// X and Z centred on 0; bottom of the bounding box rests on `Y = 0`
+    /// (`max_y = 0` in RDF where Y points down, `min_y = 0` in RUB where Y points up).
+    Ground,
+}
+
+fn finite_bbox(s: &Splats) -> Result<([f32; 3], [f32; 3])> {
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    let mut any = false;
+    for p in &s.positions {
+        if p.iter().all(|v| v.is_finite()) {
+            any = true;
+            for k in 0..3 {
+                min[k] = min[k].min(p[k]);
+                max[k] = max[k].max(p[k]);
+            }
+        }
+    }
+    if !any {
+        return Err(FormatError::Invalid("no finite splat positions".into()));
+    }
+    Ok((min, max))
+}
+
+/// Shift the scene to the origin or onto the ground plane `Y = 0`.
+pub fn center(s: &Splats, mode: CenterMode) -> Result<Splats> {
+    let (min, max) = finite_bbox(s)?;
+    let mid_x = (min[0] + max[0]) * 0.5;
+    let mid_y = (min[1] + max[1]) * 0.5;
+    let mid_z = (min[2] + max[2]) * 0.5;
+    let dy = match (mode, s.coords) {
+        (CenterMode::Origin, _) => -mid_y,
+        (CenterMode::Ground, Coords::Rdf) => -max[1],
+        (CenterMode::Ground, Coords::Rub) => -min[1],
+    };
+    transform(
+        s,
+        &Transform {
+            translate: [-mid_x, dy, -mid_z],
+            ..Transform::default()
+        },
+    )
+}
+
+/// Uniformly scale the scene so its longest axis (or `axis`: `0=x, 1=y, 2=z`)
+/// measures `target_size` units (for example millimetres for 3D printing).
+pub fn scale_to_size(s: &Splats, target_size: f32, axis: Option<usize>) -> Result<Splats> {
+    if !(target_size.is_finite() && target_size > 0.0) {
+        return Err(FormatError::Invalid(
+            "target_size must be a finite positive number".into(),
+        ));
+    }
+    let (min, max) = finite_bbox(s)?;
+    let ext = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+    let current = match axis {
+        Some(k) if k < 3 => ext[k],
+        Some(_) => return Err(FormatError::Invalid("axis must be 0, 1 or 2".into())),
+        None => ext[0].max(ext[1]).max(ext[2]),
+    };
+    if !(current.is_finite() && current > 1e-6) {
+        return Err(FormatError::Invalid(
+            "scene has zero extent on the chosen axis".into(),
+        ));
+    }
+    let factor = target_size / current;
+    transform(
+        s,
+        &Transform {
+            scale: factor,
+            ..Transform::default()
+        },
+    )
+}
+
 /// Truncate spherical harmonics to `degree` (0..=current).
 pub fn reduce_sh(s: &Splats, degree: u8) -> Result<Splats> {
     if degree > s.sh_degree {
@@ -652,6 +731,34 @@ mod tests {
         let out = scale_opacity_in_region(&s, 0.5, Some(r)).unwrap();
         assert!((sigmoid(out.opacities[0]) - 0.25).abs() < 1e-4);
         assert!((sigmoid(out.opacities[1]) - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn center_origin_and_ground_and_scale_to_size() {
+        let mut s = synthetic(4, 0, 3);
+        s.coords = Coords::Rdf;
+        s.positions = vec![
+            [10.0, 2.0, -4.0],
+            [14.0, 2.0, -4.0],
+            [10.0, 8.0, -4.0],
+            [10.0, 2.0, 0.0],
+        ];
+        let o = center(&s, CenterMode::Origin).unwrap();
+        let (omin, omax) = finite_bbox(&o).unwrap();
+        for k in 0..3 {
+            assert!(((omin[k] + omax[k]) * 0.5).abs() < 1e-5);
+        }
+        let g = center(&s, CenterMode::Ground).unwrap();
+        let (_, gmax) = finite_bbox(&g).unwrap();
+        // In RDF, Y points down so the bottom sits at max_y == 0.
+        assert!(gmax[1].abs() < 1e-5);
+
+        // Longest axis is Y (8 - 2 = 6). Scaling to 120 makes Y extent 120.
+        let mm = scale_to_size(&s, 120.0, None).unwrap();
+        let (mmin, mmax) = finite_bbox(&mm).unwrap();
+        assert!(((mmax[1] - mmin[1]) - 120.0).abs() < 1e-3);
+        assert!(((mmax[0] - mmin[0]) - 80.0).abs() < 1e-3);
+        assert!(scale_to_size(&s, 0.0, None).is_err());
     }
 
     #[test]

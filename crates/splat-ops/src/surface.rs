@@ -410,6 +410,64 @@ pub fn voxel_surface_filtered(
     })
 }
 
+/// Volume-preserving Taubin smoothing (`lambda = 0.5`, `mu = -0.53`) on a
+/// [`TriMesh`]. Moves vertices in place without altering connectivity, so
+/// watertightness is preserved while voxel stair-steps soften into smooth forms.
+pub fn taubin_smooth(m: &mut TriMesh, iters: u32) -> Result<()> {
+    if iters > 64 {
+        return Err(FormatError::Invalid(
+            "smooth_iters must be in 0..=64".into(),
+        ));
+    }
+    if iters == 0 || m.vertices.is_empty() || m.triangles.is_empty() {
+        return Ok(());
+    }
+    let n = m.vertices.len();
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for &[a, b, c] in &m.triangles {
+        let (a, b, c) = (a as usize, b as usize, c as usize);
+        if a >= n || b >= n || c >= n {
+            continue;
+        }
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            if !adj[u].contains(&v) {
+                adj[u].push(v);
+            }
+            if !adj[v].contains(&u) {
+                adj[v].push(u);
+            }
+        }
+    }
+    let mut next = vec![[0.0f32; 3]; n];
+    let pass = |verts: &mut [[f32; 3]], buf: &mut [[f32; 3]], factor: f32| {
+        for (i, nbrs) in adj.iter().enumerate() {
+            if nbrs.is_empty() {
+                buf[i] = verts[i];
+                continue;
+            }
+            let inv = 1.0 / nbrs.len() as f32;
+            let mut avg = [0.0f32; 3];
+            for &j in nbrs {
+                avg[0] += verts[j][0];
+                avg[1] += verts[j][1];
+                avg[2] += verts[j][2];
+            }
+            let v = verts[i];
+            buf[i] = [
+                v[0] + factor * (avg[0] * inv - v[0]),
+                v[1] + factor * (avg[1] * inv - v[1]),
+                v[2] + factor * (avg[2] * inv - v[2]),
+            ];
+        }
+        verts.copy_from_slice(buf);
+    };
+    for _ in 0..iters {
+        pass(&mut m.vertices, &mut next, 0.5);
+        pass(&mut m.vertices, &mut next, -0.53);
+    }
+    Ok(())
+}
+
 /// Write a binary STL file (80-byte header + u32 count + 50 bytes per triangle).
 pub fn write_stl_binary(m: &TriMesh, label: &str) -> Result<Vec<u8>> {
     let tri_count = u32::try_from(m.triangles.len())
@@ -773,5 +831,12 @@ mod tests {
         let single = voxel_surface_filtered(&s, 16, 0.5, 1.0, true).unwrap();
         assert!(single.triangles.len() < all.triangles.len());
         assert!(check_watertight(&single).watertight);
+
+        let mut smoothed = single.clone();
+        taubin_smooth(&mut smoothed, 4).unwrap();
+        assert_eq!(smoothed.triangles.len(), single.triangles.len());
+        assert!(check_watertight(&smoothed).watertight);
+        assert!(smoothed.vertices != single.vertices);
+        assert!(taubin_smooth(&mut smoothed, 99).is_err());
     }
 }

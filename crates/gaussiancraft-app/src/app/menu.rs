@@ -210,6 +210,28 @@ impl SplatApp {
         self.edit_add(json!({"op": "reduce_sh", "degree": self.reduce_degree}));
     }
 
+    pub(super) fn add_decimate_step(&mut self) {
+        let t = self.decimate_max_count.trim();
+        match t.parse::<usize>() {
+            Ok(n) if n > 0 => self.edit_add(json!({"op": "decimate", "max_count": n})),
+            _ => self.status_text = "Max splats must be a positive integer".to_string(),
+        }
+    }
+
+    pub(super) fn add_center_step(&mut self, mode: &str) {
+        self.edit_add(json!({"op": "center", "mode": mode}));
+    }
+
+    pub(super) fn add_scale_to_size_step(&mut self) {
+        match number("Target size", &self.scale_target_size) {
+            Ok(Some(v)) if v > 0.0 => {
+                self.edit_add(json!({"op": "scale_to_size", "target_size": v}))
+            }
+            Ok(_) => self.status_text = "Target size needs a positive number".to_string(),
+            Err(e) => self.status_text = e,
+        }
+    }
+
     fn edit_add(&mut self, step: Value) {
         self.push_undo("edit step");
         self.edit_steps.push(step);

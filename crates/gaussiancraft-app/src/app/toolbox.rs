@@ -126,10 +126,19 @@ impl SplatApp {
                     app.do_mesh();
                 }
                 if ui.button("Surface mesh (STL)").clicked() {
-                    app.do_surface_stl();
+                    app.do_surface_mesh("stl");
+                }
+                if ui.button("Surface mesh (3MF)").clicked() {
+                    app.do_surface_mesh("3mf");
                 }
             });
-            ui.small("Written beside the splat: a box around the scene, or a rough closed mesh of small cubes. One unit is one millimetre in the STL.");
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut app.mesh_keep_largest, "Keep largest solid");
+                let label = ui.label("Smooth");
+                ui.add(egui::DragValue::new(&mut app.mesh_smooth_iters).range(0..=32))
+                    .labelled_by(label.id);
+            });
+            ui.small("Written beside the splat: a box around the scene, or a closed smoothed voxel mesh. One unit is one millimetre in STL/3MF.");
             let label = ui.label("Recolor near-grey splats:");
             egui::ComboBox::from_id_salt("recolor_recipe")
                 .selected_text(app.recolor_recipe.clone())
@@ -208,6 +217,23 @@ impl SplatApp {
                 .labelled_by(label.id);
             if ui.button("Add reduce step").clicked() {
                 self.add_reduce_step();
+            }
+        });
+        ui.strong("Budget and real-world scale");
+        short_text(ui, "Max splats", &mut self.decimate_max_count);
+        if ui.button("Add decimate step").clicked() {
+            self.add_decimate_step();
+        }
+        short_text(ui, "Target size", &mut self.scale_target_size);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Scale to size").clicked() {
+                self.add_scale_to_size_step();
+            }
+            if ui.button("Center origin").clicked() {
+                self.add_center_step("origin");
+            }
+            if ui.button("Rest on ground").clicked() {
+                self.add_center_step("ground");
             }
         });
         ui.separator();

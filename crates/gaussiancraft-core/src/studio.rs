@@ -79,8 +79,20 @@ pub fn mesh_op(args: &Value) -> Result<Value> {
                 .ok_or_else(|| Error::Invalid("'min_opacity' must be a finite number".into()))?,
         };
         let keep_largest = flag(args, "keep_largest");
-        let m =
+        let smooth_iters = match args.get("smooth_iters") {
+            None | Some(Value::Null) => 0u32,
+            Some(v) => v
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| {
+                    Error::Invalid("'smooth_iters' must be an integer in 0..=64".into())
+                })?,
+        };
+        let mut m =
             surface::voxel_surface_filtered(&splats, resolution, min_opacity, scale, keep_largest)?;
+        if smooth_iters > 0 {
+            surface::taubin_smooth(&mut m, smooth_iters)?;
+        }
         let finite = splats
             .positions
             .iter()
@@ -539,7 +551,9 @@ mod tests {
                 "input": src.to_string_lossy(),
                 "output": out_3mf.to_string_lossy(),
                 "mode": "surface",
-                "resolution": 12
+                "resolution": 12,
+                "keep_largest": true,
+                "smooth_iters": 2
             }),
         )
         .unwrap();

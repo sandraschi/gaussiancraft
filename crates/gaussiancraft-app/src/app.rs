@@ -173,6 +173,10 @@ pub struct SplatApp {
     color_contrast: String,
     color_saturation: String,
     color_hue_deg: String,
+    decimate_max_count: String,
+    scale_target_size: String,
+    mesh_keep_largest: bool,
+    mesh_smooth_iters: u32,
     tr_translate: [f32; 3],
     tr_scale: String,
     tr_axis: [f32; 3],
@@ -276,6 +280,10 @@ impl Default for SplatApp {
             color_contrast: String::new(),
             color_saturation: String::new(),
             color_hue_deg: String::new(),
+            decimate_max_count: String::new(),
+            scale_target_size: String::new(),
+            mesh_keep_largest: true,
+            mesh_smooth_iters: 2,
             tr_translate: [0.0, 0.0, 0.0],
             tr_scale: String::new(),
             tr_axis: [0.0, 1.0, 0.0],
@@ -573,16 +581,23 @@ impl SplatApp {
         );
     }
 
-    /// A watertight voxel-hull STL mesh written beside the splat.
-    fn do_surface_stl(&mut self) {
+    /// A watertight voxel-hull STL or 3MF mesh written beside the splat.
+    fn do_surface_mesh(&mut self, ext: &str) {
         let Some(input) = self.input() else {
             return;
         };
-        let output = std::path::Path::new(&input).with_extension("surface.stl");
-        self.push_undo("surface stl");
+        let output = std::path::Path::new(&input).with_extension(format!("surface.{ext}"));
+        self.push_undo("surface mesh");
         self.run_op(
             "mesh",
-            json!({"input": input, "output": output.to_string_lossy(), "mode": "surface", "overwrite": self.overwrite}),
+            json!({
+                "input": input,
+                "output": output.to_string_lossy(),
+                "mode": "surface",
+                "keep_largest": self.mesh_keep_largest,
+                "smooth_iters": self.mesh_smooth_iters,
+                "overwrite": self.overwrite
+            }),
         );
     }
 

@@ -80,10 +80,10 @@ To be filled later; no particular model is needed for this work.
 
 | Area | Status | Detail |
 |---|---|---|
-| Surface mesh from a trained splat | partial | `mesh` supports `mode="box"` (bounding box collider) and `mode="surface"` (voxel-hull surface mesh from splats above `min_opacity`, 8 to 128 resolution, with `keep_largest=true` to drop loose parts). No smooth marching-cubes or Poisson reconstruction yet. |
+| Surface mesh from a trained splat | partial | `mesh` supports `mode="box"` (bounding box collider) and `mode="surface"` (watertight voxel-hull surface mesh from splats above `min_opacity`, 8 to 128 resolution, with `keep_largest=true` and optional `smooth_iters` volume-preserving Taubin smoothing). No Poisson reconstruction yet. |
 | Printable output (STL, 3MF) | done | `mesh` writes binary `.glb`, binary `.stl` and `.3mf` packages (with optional `scale` factor). |
 | Watertight check and repair | partial | `mesh` runs an oriented 2-manifold half-edge check and reports `watertight`, `boundary_edges`, `non_manifold_edges` and `signed_volume`. The surface mesh is closed by construction (cubes that touch along an edge only are joined). No repair of other meshes. |
-| Real-world scale | missing | Nothing sets or records absolute size. A mesh from photos has no millimetres unless a ruler or marker in the shot is used to scale it, or the person types one known dimension. |
+| Real-world scale | partial | `edit` step `scale_to_size` scales a scene uniformly so a chosen axis (or longest axis) matches a typed real-world dimension (e.g. millimetres), and `center` aligns to origin or ground `Y = 0`. No automatic ruler/marker detection in photos yet. |
 | Measured versus generated meshes | missing | `trellis` makes a textured GLB from one photo, so the sides the photo did not show are invented by the model. Good for a look-alike, wrong for a part that has to fit. Nothing in the output or its metadata says which kind a mesh is. |
 | World Labs collider mesh | partial | `fetch` downloads Marble's collider. It is coarse, made for collision, and comes from a generated scene, not an object scan. Not a route to a printable part. |
 | Profile of a turned part | missing | No way to get the outline curve of a rotational object (a table leg, a knob) from a silhouette photo as DXF or SVG. Possibly out of scope for GaussianCraft; listed so the decision is made on purpose. |
